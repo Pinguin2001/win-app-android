@@ -1,7 +1,7 @@
 # Burrow: KDE Plasma on Android: Technical Specification
 
 > **Codename:** `Burrow` (placeholder; rename freely. The Android application ID is `dev.burrow.desktop`, also a placeholder).
-> **Status:** Draft v1. This is the single source of truth for implementation.
+> **Status:** Draft v2. This is the single source of truth for implementation.
 > **Audience:** Claude Code (implementer) and human reviewers. Read `CLAUDE.md` for working rules.
 
 This document uses the requirement keywords **MUST**, **SHOULD** and **MAY** as in RFC 2119.
@@ -11,14 +11,23 @@ Items marked **[SPIKE-n]** rest on assumptions that are not verified yet. They a
 
 ## 1. Summary
 
-Burrow is an Android app (minimum Android 15, API 35) that runs a full **KDE Plasma 6** desktop on the phone or tablet. It needs no root and no VNC, and it aims to be as lightweight and fast as the device allows.
+Burrow is an Android app (minimum Android 15, API 35) that runs a full **KDE Plasma 6** desktop on a phone or tablet, with no root and no VNC.
+
+**North star: absolute performance through the thinnest possible layer, with a user experience on par with Samsung's former "Linux on DeX".** The whole Linux desktop lives in one resizable window (or full screen), in DeX, Android desktop windowing or on an external monitor, and behaves like a native desktop app. Every layer between Linux and the display must justify itself with a measured cost (§5, rule 5).
+
+**Primary devices** (both MUST be first-class):
+
+| Device | SoC / GPU | Default path | Fallback |
+|---|---|---|---|
+| **Samsung Galaxy Tab S9 series** | Snapdragon 8 Gen 2 for Galaxy / **Adreno 740** | **proot + Turnip (zero-copy GPU)**, DeX UX | proot + software rendering |
+| **Google Pixel 9 series** | Tensor G4 / **Mali-G715** | **AVF VM** (Android 16+) | **proot** (MUST also work fully) |
 
 It has two interchangeable **runtime backends**:
 
 | Backend | How Linux runs | Availability | Speed |
 |---|---|---|---|
 | **AVF** | A real Linux kernel in a protected-KVM microVM, through the Android Virtualization Framework (the technology behind Android's built-in "Linux Terminal") | **Android 16+**, arm64 devices that support custom AVF VMs, after a one-time `adb pm grant` (prior art confirms this works) | Native syscalls. The only path where KWin can get a real DRM device (virtio-gpu) |
-| **proot** | Debian userland run directly as app processes, with paths and `execve` translated by `proot` (ptrace + seccomp) | Any arm64 Android 15+ device | Native CPU code. Syscall-heavy work is slower |
+| **proot** | Debian userland run directly as app processes, with paths and `execve` translated by `proot` (ptrace + seccomp) | **Every** arm64 Android 15+ device. This backend **MUST work**; it is the only option on Samsung tablets | Native CPU code. Only path-related syscalls pay a translation cost, which §6.3.2 keeps small |
 
 Both backends render through one **Burrow host compositor**: a small Wayland compositor inside the app that draws straight to the Android display using `ASurfaceControl` and `AHardwareBuffer`. **KWin runs nested** as its only client and does all window management. The result is a real, unmodified Plasma session (Desktop or Mobile shell, chosen by form factor) with touch, mouse, keyboard, IME, clipboard and audio wired into Android.
 
@@ -27,7 +36,8 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
 ## 2. Goals and non-goals
 
 ### 2.1 Goals
-- **G1:** Boot to a working Plasma 6 desktop on any arm64 Android 15+ device without root.
+- **G0 (north star):** The fastest possible Linux desktop on the device, with the thinnest possible layer between Linux and the hardware, and a Linux-on-DeX-grade UX.
+- **G1:** Boot to a working Plasma 6 desktop on any arm64 Android 15+ device without root. **proot is mandatory, not a fallback of last resort:** it is the default on the Galaxy Tab S9 and must pass the same acceptance tests on the Pixel 9.
 - **G2:** Use the fastest path each device supports (AVF over proot; GPU over software), picked automatically by a capability probe, with a manual override.
 - **G3:** No VNC or RDP anywhere. Pixels reach SurfaceFlinger through a native Wayland pipeline.
 - **G4:** Feel native: touch, stylus, hardware keyboard and mouse, Android IME, clipboard, audio out and in, open-URL-in-Android, rotation, resizing, external displays.
@@ -35,6 +45,12 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
 - **G6:** Small app: APK ≤ 30 MB. The guest image is downloaded and verified on first run.
 - **G7:** Survive the Activity going away. The session lives in a foreground service and the UI re-attaches.
 - **G8:** The guest stays a normal Debian system. `apt install` works, and users can add software.
+- **G9:** DeX-grade desktop UX (§6.15). This means:
+  - the desktop in one resizable window, with smooth live resize;
+  - mouse right-click never acts as Android Back;
+  - Meta and Alt+Tab go to Plasma;
+  - drag-and-drop, clipboard and file sharing with Android;
+  - the session survives DeX on/off and display changes.
 
 ### 2.2 Non-goals (v1)
 - 32-bit ARM or x86 Android devices. **arm64-v8a only.**
@@ -72,7 +88,8 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
 | Page size | MUST work on **4 KB and 16 KB** page-size kernels. Every host `.so` and executable is linked with `-Wl,-z,max-page-size=16384`. Use NDK r28+, whose defaults already do this. Guest binaries: see [SPIKE-5]. |
 | RAM | 6 GB+ recommended. On < 4 GB the app warns and suggests Plasma Mobile with lighter defaults. |
 | Storage | ~3.5 GB free for the base install (download plus extracted rootfs, then the download is deleted). |
-| Reference devices | (1) Pixel 8 or 9 (Tensor, Mali, AVF capable); (2) a Snapdragon 8 Gen 2/3 phone (Adreno 7xx); (3) a MediaTek Dimensity 9x00 (Mali/Immortalis); (4) a Snapdragon or Tensor tablet; (5) any of these with a USB-C DisplayPort monitor, keyboard and mouse. |
+| Primary devices | **(P1) Samsung Galaxy Tab S9 series:** Snapdragon 8 Gen 2 for Galaxy, Adreno 740, One UI 7+ (Android 15+), tested in tablet mode **and Samsung DeX**, with a keyboard, mouse and S Pen. **(P2) Google Pixel 9 series:** Tensor G4, Mali-G715, Android 16+, tested on **AVF and proot**, plus an external USB-C monitor. Every milestone's acceptance criteria are checked on both. |
+| Secondary devices | A MediaTek Dimensity 9x00 device (Mali/Immortalis); any other Snapdragon 8-series device. Best effort; these must not regress. |
 
 ---
 
@@ -107,6 +124,11 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
 2. **`ASurfaceControl` presentation.** The host hands KWin's output buffer to SurfaceFlinger as an `AHardwareBuffer` layer. The main path has no GL pass on the host, and the cursor gets its own layer.
 3. **One wire format for both backends.** Only the transports differ: a Unix socket for proot, vsock (and waypipe where needed) for AVF.
 4. **Rust for all native code**, host and guest, in one cargo workspace. Kotlin handles UI and Android lifecycle only.
+5. **Thinness rule.** No layer, copy, thread hop or process hop is added without a measured reason. Each per-frame and per-syscall cost has a budget (§7) and a benchmark in `burrow-bench`. A performance-related PR states its before/after numbers.
+6. **Fastest path per device, chosen automatically:**
+   - Tab S9: proot + Turnip/Zink with KWin on the GPU, and KWin's output buffer handed to SurfaceFlinger with **zero copies**.
+   - Pixel 9: an AVF VM (native syscalls), with proot + Venus as a fully supported alternative.
+   - Anything else: proot + the best GPU tier the benchmark picks.
 
 ---
 
@@ -134,6 +156,11 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
        adb shell pm grant dev.burrow.desktop android.permission.USE_CUSTOM_VIRTUAL_MACHINE
        ```
      - disabling the phantom-process limit (Developer options → "Disable child process restrictions", or `adb shell settings put global settings_enable_monitor_phantom_procs false`).
+  6. **Samsung devices only** (detected through `Build.MANUFACTURER`): a checklist with deep links into Settings:
+     - battery usage set to *Unrestricted*;
+     - Burrow excluded from *Sleeping apps* and *Deep sleeping apps*;
+     - a note that *Auto Blocker* must stay off for sideloaded updates;
+     - the DeX tips page (§6.15).
 - **Settings**: scale factor; input mode default; graphics tier override; whether a hidden session freezes (and after how long); audio latency mode; `/sdcard` bind on or off; shell mode; a "Reset Plasma config" action; an "Export / import home" action (tar.zst through the Storage Access Framework).
 - **Logs screen**: streams the ring-buffered logs from host native code, the runtime and the guest session (stdout/stderr of `startplasma`), each filterable, with a *Share logs* button.
 
@@ -177,7 +204,16 @@ Selection rule: use AVF if it is fully available and passed a test boot, otherwi
   - Ship `proot` and its loader inside the APK as `lib/arm64-v8a/libproot.so` and `libproot-loader.so`.
   - Set `useLegacyPackaging = true` (`extractNativeLibs`) so both are extracted to `nativeLibraryDir`, where execution is allowed.
   - Start the session with `ProcessBuilder(nativeLibraryDir + "/libproot.so", …)` and set `PROOT_LOADER` to the loader's path.
-  - Guest ELF files are then loaded by `mmap(PROT_EXEC)` from the loader, not by `execve`. **[SPIKE-1]** checks that this works at our `targetSdk` on Android 15, 16 and later.
+  - Guest ELF files are then loaded by `mmap(PROT_EXEC)` from the loader, not by `execve`.
+- **Exec strategies.** The exec path is layered and MUST always end in a working strategy. Never "proot unsupported". The runtime probes the strategies once per device and OS build and caches the result. **[SPIKE-1]** decides which one each primary device uses.
+  - **Strategy A (direct, fastest):** the loader and `ld.so` `mmap(PROT_EXEC)` ELF files straight from the extracted rootfs. Executables and libraries are made read-only (`0555`/`0444`) at extraction time, which is what Android 14+ expects of dynamically loaded code.
+  - **Strategy B (memfd substitution, the guaranteed fallback):** proot intercepts `mmap`/`mprotect` calls that ask for `PROT_EXEC` on a file descriptor, plus the loader's own ELF mapping. It substitutes a **sealed `memfd` copy** of that file.
+    - Copies are cached by `(dev, inode, mtime, size)` inside the proot tracer.
+    - The tracee gets the memfd by reopening `/proc/<proot-pid>/fd/<n>`, so pages are shared between all guest processes.
+    - Executable mappings of anonymous shared memory are what ART's own JIT uses in the same SELinux domain, which is why this is expected to always work.
+    - Cost: RAM for the executable pages actually in use, compressed by zram.
+    - The cache is pre-warmed for the Plasma session's core libraries in a background thread during start.
+  - Both strategies are covered by `exec-probe` tests (§10.3). The capability report records the active strategy.
 - **Invocation** (built by `ProotRuntime`, not hard-coded):
   ```
   libproot.so --kill-on-exit --link2symlink -0 \
@@ -231,6 +267,32 @@ The handler MUST work whether or not proot's seccomp acceleration is active, and
 - `sigsys-probe`, a guest test binary in the test rootfs, calls every syscall in the blocklist for the device's API level. It asserts that each call returns the policy's errno or emulated result, and that the process survives. It runs in the instrumented test (§10.3) and prints a table.
 - A unit test of the generator checks the table covers every syscall in the bionic lists.
 - The devhost CI cannot reproduce Android's filter directly. `ci/sigsys-sim.sh` installs an equivalent seccomp TRAP filter, built from the same bionic lists, in a wrapper process on x86_64/aarch64 Linux and runs `sigsys-probe` under proot there. The handler logic is therefore tested in CI too.
+
+#### 6.3.2 Keeping the translation layer thin
+
+Under proot, CPU code runs natively. The overhead comes from syscalls that need path translation (`openat`, `newfstatat`, `statx`, `faccessat`, `readlinkat`, `execve`, …). Each one costs ptrace stops and context switches. Plasma's cold start makes tens of thousands of them: fontconfig, icon themes, KSycoca, QML imports. Burrow attacks this in three layers, measured with `burrow-bench`.
+
+1. **Fewer syscalls** (in the image, M3):
+   - Pre-build every cache at image build time: `fc-cache`, `kbuildsycoca6`, `gtk-update-icon-cache` and the Qt QML disk cache (pre-generated `.qmlc`).
+   - Run `ldconfig` and `update-mime-database`.
+   - Set `QT_QPA_PLATFORMTHEME`, `XDG_*` and `QML_IMPORT_PATH` explicitly so libraries don't probe paths.
+   - Disable autostarted services nobody needs (§6.3).
+2. **Cheaper syscalls under proot (T0, M7):**
+   - Use proot's seccomp mode, so only path syscalls trap (`SECCOMP_RET_TRACE`) and everything else runs at full speed.
+   - Add a **canonicalization cache** in proot. Resolving each guest path component currently costs an `lstat` in the tracer. Cache the results, and invalidate on every rename, unlink, symlink, mkdir, rmdir, mount-bind or chdir the tracer sees. All guest filesystem changes pass through proot, so the cache stays coherent. Host-side writers (extractor, "send to Linux") call an invalidate hook.
+   - Use `process_vm_readv` and `process_vm_writev` for argument access instead of `PTRACE_PEEKDATA` word loops.
+3. **Fast path T1: seccomp user notification instead of ptrace** (`SECCOMP_RET_USER_NOTIF`, M7, gated by **[SPIKE-10]**):
+   - The guest's filter returns `USER_NOTIF` for hot read-only path syscalls (`openat`, `newfstatat`, `statx`, `faccessat`/`faccessat2`, `readlinkat`, `getdents64` on translated fds, `chdir`). A supervisor thread performs them on the guest's behalf with the translated path:
+     - fds are installed with `SECCOMP_IOCTL_NOTIF_ADDFD` + `SECCOMP_ADDFD_FLAG_SEND`;
+     - struct results are written with `process_vm_writev`;
+     - relative `dirfd`s are resolved through `pidfd_getfd`.
+     
+     That is one round trip instead of several ptrace stops with register get/set.
+   - `execve`, mutating path syscalls and rare cases stay on the ptrace path (`SECCOMP_RET_TRACE`). Precedence works out: Android's filter returns ALLOW for these syscalls, and USER_NOTIF and TRACE both rank above ALLOW.
+   - In T1, the SIGSYS catch-all (§6.3.1) MAY move from the tracer into a SIGSYS handler that the loader installs in each guest process (sets `x0` in the `ucontext` and returns), with no ptrace stop. A guest program that installs its own SIGSYS handler falls back to the tracer path.
+   - T1 is only enabled when its benchmark gates pass (§7). T0 remains the always-available baseline.
+
+`burrow-bench` (a guest binary plus a host harness) reports `stat`/`open`/`readlink` latency (p50/p99), `exec` latency, and Plasma cold start split into phases (proot start → KWin first frame → plasmashell ready). It runs on both primary devices for every change to proot, the loader or the image.
 
 ### 6.4 AVF backend **[SPIKE-3, SPIKE-4]**
 
@@ -320,6 +382,14 @@ Notes:
 - **Why G2 is hard under proot.** KWin's nested `wayland` backend only enables OpenGL when the host advertises `linux-dmabuf` *and* `DrmDevice::open(mainDevice)` succeeds. Otherwise it falls back to QPainter (confirmed in KWin 6.3 `wayland_backend.cpp`). Android apps cannot open DRM render nodes. The proot G2 route is therefore one of these:
   - (a) a small KWin patch carried in Burrow's apt repo that, behind an env var, allocates its output buffers through a host protocol `burrow_hwbuffer_v1` (host-allocated AHBs whose dmabuf fds are imported into Turnip through `VK_EXT_external_memory_dma_buf`) and uses EGL surfaceless/Zink;
   - (b) a GBM backend shim. Whichever the spike shows is smaller wins.
+- **Per-device priorities:**
+  - **Galaxy Tab S9 (Adreno 740):** G2 is the target and the default once it works (M5). Turnip supports a7xx with the KGSL kernel interface, which apps may open.
+    - Start with **linear** AHBs for KWin's output (simplest import, no gralloc metadata).
+    - Then move to **UBWC-compressed** buffers if the benchmark shows a bandwidth win (this needs Qualcomm gralloc layout metadata; part of SPIKE-8).
+    - KWin's output AHB is passed to `ASurfaceTransaction_setBuffer` directly. No host copy and no host GPU pass.
+  - **Pixel 9 (Mali-G715):**
+    - Under AVF, use virtio-gpu if SPIKE-4 is GO, otherwise Tier S inside the VM.
+    - Under proot, use Venus over vtest to a host-side `virglrenderer` on the Mali Vulkan driver (G1, M9). The G2 variant has the host allocate the render targets as AHBs and present them directly (SPIKE-12).
 - Pick the tier automatically from the probe plus a **30-second microbenchmark** on first run (Konsole scroll + Dolphin resize + a KWin overview open/close, scripted through the agent), and cache the result. Users can override it.
 - Default env for each tier lives in `/usr/lib/burrow/tiers/<tier>.env` in the image and is set by the agent before `startplasma`.
 
@@ -347,7 +417,8 @@ The host translates Android input into Wayland events on its `wl_seat`. KWin the
   - When a client requests `zwp_pointer_constraints_v1` lock (games, 3D apps), call `View.requestPointerCapture()` and feed `zwp_relative_pointer_v1` deltas from `onCapturedPointerEvent`.
   - Scroll uses `AXIS_VSCROLL`/`AXIS_HSCROLL`, high-resolution where provided.
   - Physical touchpad gestures (Android 14+ `CLASSIFICATION_TWO_FINGER_SWIPE` / `MULTI_FINGER_SWIPE`) map to pointer gestures (`zwp_pointer_gestures_v1`), which KWin uses for overview and virtual desktops.
-  - The cursor image comes from the client's `wl_pointer.set_cursor` surface, drawn on the `cursor` SurfaceControl layer. The Android system pointer is hidden with `PointerIcon.TYPE_NULL` while over the desktop.
+  - **Cursor (lowest latency):** convert the client's `wl_pointer.set_cursor` surface into an Android `PointerIcon` (`PointerIcon.create(bitmap, hotX, hotY)`, cached by content hash) and set it on the view. The system input pipeline then draws and moves the pointer on its own sprite layer, without waiting for a guest frame.
+  - Animated cursors and cursors larger than the platform limit fall back to the `cursor` SurfaceControl layer with `PointerIcon.TYPE_NULL`.
 - **Gamepad:** out of scope for v1 (future: uinput-like forwarding through the agent).
 - **Overlay UI** (Compose, drawn over the `SurfaceView` and hidden by default): an edge swipe from the right opens a drawer with IME toggle, input mode, scale, screenshot, freeze/stop, and "send Ctrl+Alt+… combos".
 
@@ -362,7 +433,7 @@ The host translates Android input into Wayland events on its `wl_seat`. KWin the
   - Clipboard: `ClipboardOffer{mime_types}`, `ClipboardRequest{mime}`, `ClipboardData{mime, bytes}`, in both directions. The guest side uses `ext_data_control_v1` (or `zwlr_data_control_v1`) on KWin. The host side uses `ClipboardManager`. v1 syncs text plus `image/png`.
   - IME: `ImeActivate{surrounding_text, cursor, content_type}`, `ImeDeactivate`, `ImePreedit`, `ImeCommit`, `ImeDeleteSurrounding`, `ImeKeysym`.
   - Open URL: `OpenUri{uri}`. In the guest, `xdg-open` for `http(s)`, `mailto` and `geo` is handled by a `burrow-open` `.desktop` handler; the host fires `Intent.ACTION_VIEW`.
-  - Notifications (optional, M8): mirror Plasma notifications to Android notifications when the desktop is hidden.
+  - Notifications (optional, M10): mirror Plasma notifications to Android notifications when the desktop is hidden.
   - Audio: stream setup (§6.10).
   - Battery and power (optional): the host pushes `BatteryState`, and the agent exposes a minimal `org.freedesktop.UPower` D-Bus service so the Plasma battery applet works.
   - Exec (debug): run a command and stream stdout/stderr, used by the rescue shell on the Logs screen.
@@ -429,24 +500,60 @@ The host translates Android input into Wayland events on its `wl_seat`. KWin the
 
 - The guest user has passwordless `sudo` (it is the user's own sandbox). This is documented, and a setting can turn it off.
 
+### 6.15 Desktop-mode UX (Samsung DeX, Android desktop windowing, external displays)
+
+The reference experience is Linux on DeX: a full Linux desktop in one native-feeling window. Requirements:
+
+- **Window:**
+  - `DesktopActivity` runs well as a resizable freeform window and full screen in **Samsung DeX** (Tab S9) and in **Android desktop windowing / connected displays** (Pixel 9).
+  - It never restarts on DeX on/off, display moves, density changes or resizes. The `configChanges` from §6.1 apply, plus Samsung's DeX keep-alive manifest meta-data (exact keys confirmed in SPIKE-11).
+  - Hovering the top edge offers a full-screen toggle (also on **F11**, intercepted before the guest).
+- **Live resize:**
+  - While the window is being dragged, the host scales the last frame with `ASurfaceTransaction_setScale`/`setCrop`, so there are no black bars and no stretching artifacts.
+  - It sends KWin new output sizes at most every 33 ms, and the final size on release. KWin's real relayout replaces the scaled frame as soon as it arrives.
+  - Target: no visible frame older than 100 ms during a resize drag.
+- **Mouse:**
+  - Every mouse button is consumed by the view: `onGenericMotionEvent` and `onTouchEvent` for `SOURCE_MOUSE`, including `BUTTON_SECONDARY`, `BUTTON_TERTIARY`, `BUTTON_BACK` and `BUTTON_FORWARD`.
+  - A `KEYCODE_BACK` that comes from a mouse source is swallowed. **Right-click never navigates back**, which is a DeX default the app must override.
+  - Hover, the high-resolution wheel and horizontal scroll all pass through.
+- **Keyboard:**
+  - Meta/Super, Alt+Tab, Alt+F4, Ctrl+Alt+T and Print Screen go to Plasma while the desktop is focused. Use the platform's shortcut-capture API (Android) and Samsung's DeX Meta-key capture mechanism (Tab S9); both are researched in SPIKE-9/11.
+  - When capture is unavailable, an overlay hint offers the XKB remap fallback.
+- **Drag-and-drop:** files dragged from Android apps or the DeX desktop onto the window (`View.setOnDragListener`, `DragAndDropPermissions`) are copied into `~/Downloads/Android/`. The agent highlights them in Dolphin and shows a notification.
+- **Clipboard, sharing and URLs:** as in §6.9 and §6.11, seamless in both directions.
+- **External monitor (Pixel 9 and Tab S9 DeX on a monitor):** the desktop can live on the external display while the tablet or phone acts as a touchpad and keyboard surface (§6.12).
+- **Multiple instances:** not in v1. One session, one window.
+- **Fast return:** switching back to the window shows the current desktop within 300 ms (§7). A cold start shows a branded splash with phase progress (from `burrow-bench` phases) instead of a black screen.
+
 ---
 
-## 7. Performance budgets (targets, measured on the reference devices)
+## 7. Performance budgets (targets, measured on the primary devices)
 
-| Metric | proot / Tier S | AVF / best tier |
-|---|---|---|
-| Cold start (tap *Start* → Plasma panel visible) | ≤ 8 s (SD 8 Gen 2 class) | ≤ 12 s |
-| Warm re-attach (Activity reopened, session running) | ≤ 300 ms to first frame | ≤ 300 ms |
-| Input-to-photon (tap → Konsole cursor move), 120 Hz panel | ≤ 3 frames | ≤ 3 frames |
-| Konsole full-screen scroll, 1440p | ≥ 50 fps | ≥ 60 fps |
-| Idle CPU (desktop visible, nothing animating) | ≤ 3% of one big core | ≤ 3% |
-| Idle CPU (hidden, not frozen) | ≤ 1% | ≤ 1% |
-| Guest RSS at idle (Plasma Desktop, Konsole open) | ≤ 1.2 GB | VM ≤ 1.6 GB |
-| APK size | ≤ 30 MB | — |
-| Compressed image download | ≤ 700 MB | ≤ 750 MB |
-| Audio output latency | ≤ 50 ms | ≤ 60 ms |
+| Metric | Tab S9, proot, G2 (Turnip) | Pixel 9, AVF | Pixel 9, proot |
+|---|---|---|---|
+| Cold start (tap *Start* → Plasma panel visible) | ≤ 6 s | ≤ 10 s | ≤ 8 s |
+| Warm re-attach (window reopened, session running) | ≤ 300 ms to first frame | ≤ 300 ms | ≤ 300 ms |
+| Input-to-photon (tap → Konsole cursor move) at 120 Hz | ≤ 2 frames | ≤ 3 frames | ≤ 3 frames |
+| Mouse cursor motion latency | system pointer sprite (no guest round trip) | same | same |
+| Konsole full-screen scroll at native resolution | ≥ 110 fps (120 Hz panel) | ≥ 60 fps | ≥ 50 fps |
+| KWin overview animation | no dropped frames at 120 Hz | ≥ 60 fps | ≥ 45 fps |
+| Host work per frame (compositor + presenter) | ≤ 1 ms (zero-copy) | ≤ 3 ms | ≤ 3 ms |
+| `stat()` latency, p50 (translated path) | T1 ≤ 4 µs / T0 baseline recorded | native | T1 ≤ 4 µs / T0 baseline recorded |
+| Idle CPU (desktop visible, nothing animating) | ≤ 2% of one big core | ≤ 3% | ≤ 3% |
+| Idle CPU (hidden, not frozen) | ≤ 0.5% | ≤ 1% | ≤ 0.5% |
+| Guest RSS at idle (Plasma Desktop, Konsole open) | ≤ 1.0 GB (+ memfd cache if Strategy B) | VM ≤ 1.6 GB | ≤ 1.0 GB |
+| Audio output latency | ≤ 40 ms | ≤ 60 ms | ≤ 40 ms |
+| APK size / compressed image download | ≤ 30 MB / ≤ 700 MB | — / ≤ 750 MB | shared |
 
-The app MUST include a built-in **perf HUD** (toggle in the overlay) showing host fps, presented fps, frame copy time, damage %, compositor CPU %, and the guest's load average.
+- **Gates for T1** (seccomp user notification, §6.3.2): at least a 3× improvement in p50 `stat` latency **and** at least 20% faster Plasma cold start compared with T0 on both primary devices. Otherwise T1 stays disabled.
+- **Gate for G2 as default on the Tab S9:** it beats Tier S and G1 on every benchmark item, with no visual corruption in a 30-minute soak.
+- The built-in **perf HUD** (overlay toggle) shows:
+  - host fps and presented fps;
+  - host frame cost and copy bytes per frame;
+  - damage %;
+  - the active exec strategy, translation tier (T0/T1) and graphics tier;
+  - syscall-translation rate per second;
+  - the guest's load average.
 
 ---
 
@@ -523,74 +630,128 @@ This proves the KWin-nested, agent, IME and clipboard paths without a phone.
 
 ### 10.3 On-device tests (manual or in a device farm; checklist in `docs/progress.md`)
 - An Android instrumented test (`connectedAndroidTest`) that installs a **tiny test rootfs** (busybox + `foot` + `weston-simple-shm`, ~20 MB, built by `rootfs/build-test.sh`) and checks proot exec, the Wayland connection, a first frame, rotation and stop.
-- A manual matrix per milestone across the reference devices in §4, recorded with the perf HUD numbers.
+- A manual matrix per milestone on **both primary devices** (Tab S9 in tablet mode and DeX; Pixel 9 on AVF and proot), recorded with perf HUD and `burrow-bench` numbers. Secondary devices are checked before releases.
+- `exec-probe` and `sigsys-probe` run in the instrumented test on every device in the matrix.
 
 ---
 
 ## 11. Milestones
 
-Each milestone ends with its acceptance criteria met **and evidence recorded** in `docs/progress.md`: test names, CI links, screenshots, or the device-test notes the human runs on hardware. A milestone needing device verification is "done pending device check" until a human confirms it.
+Each milestone ends with its acceptance criteria met **and evidence recorded** in `docs/progress.md`: test names, CI links, screenshots, or the device-test notes the human runs on hardware. **Acceptance is checked on both primary devices** (Tab S9 and Pixel 9) unless a criterion names one. A milestone needing device verification is "done pending device check" until a human confirms it.
+
+Order rationale: get proot working on both devices first, then the Tab S9 fast path, then the Pixel AVF path.
 
 ### M0: Feasibility spikes
 Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO, NO-GO or a modified plan. Spikes that need a device produce **ready-to-run test APKs and step-by-step instructions** for the human, plus any part that can be checked on desktop Linux.
-**Acceptance:** all spike reports exist. SPIKE-1, 2, 5 and 6 are GO or have a documented workaround (they gate M1–M3). The SIGSYS handler (§6.3.1) passes `ci/sigsys-sim.sh`. AVF and G2 spikes MAY stay open.
+
+**Acceptance:**
+- All spike reports exist.
+- SPIKE-1 names the working exec strategy for **each** primary device. A NO-GO is not acceptable here: if Strategy A fails, Strategy B must be prototyped until it works.
+- SPIKE-2, 5 and 6 are GO or have a documented workaround.
+- The SIGSYS handler (§6.3.1) passes `ci/sigsys-sim.sh`.
+- AVF, G2 and T1 spikes MAY stay open.
 
 ### M1: App skeleton, image pipeline, proot "hello"
 - Gradle project, the three modules, Compose UI (onboarding, home, logs), `SessionService`, capability probe and report.
-- Rust workspace scaffold; `libburrow_host.so` loads through JNI; CI workflows 1 and 2.
-- `rootfs/build-test.sh` plus `rootfs/build.sh` (trixie base with no Plasma yet); manifest signing; downloader with resume and verification; extractor.
-- proot submodule plus the SIGSYS handler patch and generated policy table (§6.3.1); `sigsys-probe` in the test rootfs.
+- Rust workspace scaffold; `libburrow_host.so` loads through JNI; CI workflows 1 and 2; `burrow-bench` scaffold.
+- `rootfs/build-test.sh` plus `rootfs/build.sh` (trixie base with no Plasma yet); manifest signing; downloader with resume and verification; extractor (read-only modes for ELF files).
+- proot submodule plus the SIGSYS handler patch and generated policy table (§6.3.1); exec strategies A and B (§6.3) with the probe; `sigsys-probe` and `exec-probe` in the test rootfs.
 - `ProotRuntime` launches `/bin/bash -lc 'uname -a; cat /etc/os-release'` and streams the output to the Logs screen.
 
-**Acceptance:** unit tests pass; `ci/sigsys-sim.sh` passes; the instrumented test runs `uname` and `sigsys-probe` through proot on an emulator or device, and no process dies of SIGSYS; ELF alignment check passes; APK ≤ 30 MB.
+**Acceptance:**
+- Unit tests and `ci/sigsys-sim.sh` pass.
+- On the Tab S9 and the Pixel 9, the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (both strategies) through proot, and no process dies of SIGSYS.
+- The ELF alignment check passes; APK ≤ 30 MB.
 
 ### M2: Host compositor MVP
-- Compositor core, `wl_shm` path, Smithay xdg-shell, `wl_seat` with keyboard (hardware), pointer (absolute) and touch (direct).
+- Compositor core, `wl_shm` path, Smithay xdg-shell, `wl_seat` with keyboard (hardware), pointer (absolute, with the system `PointerIcon` cursor) and touch (direct).
 - `ASurfaceControl` presenter with damage copy, Choreographer pacing, presentation feedback; GLES fallback presenter.
 - `burrow-devhost` (winit plus headless).
 
-**Acceptance:** on the device, `foot` and `weston-simple-shm` from the test rootfs render and take keyboard and touch input. On devhost, protocol unit tests and a headless screenshot test with `foot` pass. Rotation relayouts `foot`.
+**Acceptance:**
+- On both devices, `foot` and `weston-simple-shm` from the test rootfs render and take keyboard, mouse and touch input.
+- On devhost, protocol unit tests and a headless screenshot test with `foot` pass.
+- Rotation and freeform resize relayout `foot`.
 
 ### M3: Plasma on proot (Tier S)
-- Full image with Plasma, `burrow-guest` `.deb`, `session-start`, the agent's `Hello`/`SessionReady`/lifecycle, nested KWin, Xwayland, Desktop and Mobile shell selection, fake `/proc`, DNS, the process-count trims, phantom-process detection with its fix-it card.
+- Full image with Plasma and pre-built caches (§6.3.2 layer 1).
+- `burrow-guest` `.deb`, `session-start`, the agent's `Hello`/`SessionReady`/lifecycle.
+- Nested KWin, Xwayland, Desktop and Mobile shell selection.
+- Fake `/proc`, DNS, the process-count trims, phantom-process detection with its fix-it card, Samsung onboarding steps (§12, "Other risks").
 
 **Acceptance:**
 - §10.2 steps 1–4 pass in CI.
-- On the device, the panel appears within the cold-start budget (or the gap is recorded with a profile).
+- On both devices, the panel appears (cold-start time recorded with the `burrow-bench` phase split).
 - Konsole, Dolphin, System Settings and an Xwayland app (`xeyes` or `xterm`) work.
 - `apt install` of a new package works.
 - Stop, restart and app-kill recovery work.
 
-### M4: Input and integration polish
-- Touchpad mode with gestures, tablet mode, stylus, pointer capture with relative pointer, physical touchpad gestures, the cursor layer, system-shortcut capture (per SPIKE-9).
-- IME through `burrow-ime`, clipboard sync, open-URL, share to and from Android, overlay drawer.
+### M4: Input and DeX-grade UX
+- Touchpad mode with gestures, tablet mode, S Pen and stylus, pointer capture with relative pointer, physical touchpad gestures.
+- System-shortcut and Meta capture (per SPIKE-9/11).
+- IME through `burrow-ime`, clipboard sync, open-URL, share to and from Android, drag-and-drop in.
+- Everything in §6.15: right-click handling, live-resize scaling, DeX keep-alive, full-screen toggle.
 
-**Acceptance:** §10.2 step 5 passes. The device checklist covers each input mode, CJK IME input and copy-paste in both directions.
+**Acceptance:**
+- §10.2 step 5 passes.
+- The device checklist covers each input mode, CJK IME input, copy-paste in both directions and drag-and-drop.
+- In Samsung DeX: right-click opens Plasma context menus (never Back), Meta opens the Plasma launcher, and toggling DeX on and off 10 times keeps the session alive.
+- Freeform live resize meets the §6.15 target.
 
-### M5: Audio
+### M5: Zero-copy GPU on Adreno (Tab S9)
+- Burrow Mesa build (Turnip KGSL + Zink) and apt repository.
+- G1 for Adreno, then G2 per SPIKE-8: host-allocated AHBs, KWin on the GPU, direct `setBuffer` presentation.
+- Tier microbenchmark and auto-selection.
+
+**Acceptance:**
+- On the Tab S9, G2 meets the §7 G2 gate and the Tab S9 budget column (scroll, overview, host frame cost).
+- `glmark2-es2-wayland` and `vkcube` run, with results recorded.
+- A 30-minute soak shows no corruption.
+
+### M6: Audio
 PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
-**Acceptance:** the latency budget is measured (loopback method documented); the 10-minute no-underrun test passes.
 
-### M6: Graphics acceleration
-- Burrow Mesa build and apt repository; the G1 path for Adreno (Turnip/Zink) and for Venus-vtest (host `virglrenderer` on Android Vulkan); the tier microbenchmark and auto-selection.
-- G2 for proot+Adreno if SPIKE-8 is GO.
+**Acceptance:**
+- The latency budget is measured on both devices (loopback method documented).
+- The 10-minute no-underrun test passes.
 
-**Acceptance:** on each reference device, the selected tier matches or beats Tier S on the benchmark (otherwise S is selected automatically). `glmark2-es2-wayland` runs on G1 devices with results recorded.
+### M7: Thin proot: translation fast path and startup
+- proot canonicalization cache and `process_vm_*` argument access (T0 improvements).
+- T1 seccomp-user-notification translator (per SPIKE-10).
+- In-process SIGSYS handler in T1.
+- Cold-start profiling and fixes.
 
-### M7: AVF backend (Android 16+, if SPIKE-3 is GO)
+**Acceptance:**
+- `burrow-bench` before/after numbers on both devices are committed to `docs/perf/`.
+- The §7 cold-start budgets for proot are met.
+- T1 is enabled by default only where its gates pass.
+- The full M3 and M4 acceptance suite still passes with T1 on.
+
+### M8: AVF backend (Pixel 9, Android 16+)
 - VM image build, `AvfRuntime`, vsock control channel and audio, waypipe display fallback, slirp networking, virtio-gpu G2 if SPIKE-4 is GO.
 
-**Acceptance:** on an Android 16+ device that supports custom AVF VMs (e.g. Pixel 8/9 or a supported tablet), with permissions granted through adb, Plasma boots in the VM within budget; network, audio, clipboard and IME work. Auto-selection prefers AVF when healthy and falls back to proot on a failed test boot.
+**Acceptance:**
+- On the Pixel 9 with permissions granted through adb, Plasma boots in the VM within budget; network, audio, clipboard and IME work.
+- Auto-selection prefers AVF when it is healthy and falls back to proot on a failed test boot.
+- On the Tab S9 the AVF option is correctly reported as unavailable.
 
-### M8: Display, convergence and power
-- External-display move with phone-as-touchpad, desktop-windowing resize, fractional scale UI, refresh-rate policy, freeze/thaw, battery-saver integration, UPower bridge, notification mirroring.
+### M9: GPU on Mali under proot (Pixel 9)
+- Host-side `virglrenderer` (Venus) on the Android Vulkan driver, Venus over vtest in the guest (G1), then the AHB-presented variant if SPIKE-12 is GO.
 
-**Acceptance:** all §7 idle-CPU budgets are met. An external-monitor session runs 1 h without a crash. Freeze/thaw is tested 50 times in a row without session loss.
+**Acceptance:** on the Pixel 9 under proot, the selected tier matches or beats Tier S on the benchmark (otherwise S is selected automatically); results recorded.
 
-### M9: Hardening and release
-- Crash reports, home export and import, "reinstall base, keep home", licenses screen, F-Droid metadata, release workflow, user docs (`docs/user-guide.md`), a known-issues list.
+### M10: Display, convergence and power
+- External-display move with phone/tablet-as-touchpad, fractional scale UI, refresh-rate policy, freeze/thaw, battery-saver integration, UPower bridge, notification mirroring.
 
-**Acceptance:** a release candidate is built from a tag with a signed image manifest; a fresh-install-to-desktop run passes on every reference device.
+**Acceptance:**
+- All §7 idle-CPU budgets are met.
+- An external-monitor session runs 1 h without a crash on each device.
+- Freeze/thaw is tested 50 times in a row without session loss.
+
+### M11: Hardening and release
+- Crash reports, home export and import, "reinstall base, keep home", licenses screen, F-Droid metadata, release workflow, user docs (`docs/user-guide.md`, including the Samsung and Pixel setup pages), a known-issues list.
+
+**Acceptance:** a release candidate is built from a tag with a signed image manifest; a fresh-install-to-desktop run passes on both primary devices.
 
 ---
 
@@ -598,18 +759,26 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 
 | ID | Question | Why it matters | Method | Fallback if NO-GO |
 |---|---|---|---|---|
-| **SPIKE-1** | At our `targetSdk` on Android 15/16+, can proot from `nativeLibraryDir`, using `PROOT_LOADER`, run glibc binaries extracted in `filesDir` (mmap-exec of `app_data_file`)? Status: uncertain. | Core of the proot backend | Test APK runs `libproot.so … /bin/true`, then `bash`, `python3`, a `dlopen`-heavy Qt app on the test rootfs; check logcat for `avc: denied` | Lowering `targetSdk` is **not** possible (it must be ≥ `minSdk` 35). Try in order: (1) loader maps the ELF from a read-only copy (`chmod 0500`, as Android 14+ requires for dynamically loaded code); (2) memfd-backed loading, where the loader copies each ELF into a `memfd` and maps it; (3) if all fail, proot is unsupported and Burrow becomes AVF-only (Android 16+), with an ADR |
+| **SPIKE-1** | Which exec strategy (§6.3: A = direct mmap from read-only rootfs files, B = memfd substitution) works at our `targetSdk` on the **Tab S9 (One UI 7/8)** and the **Pixel 9 (Android 16+)**? | proot is mandatory (G1) | Test APK runs `exec-probe` under each strategy: `/bin/true`, `bash`, `python3`, a `dlopen`-heavy Qt app; check logcat for `avc: denied` | There is no "unsupported" outcome. If B is also blocked, look for another executable mapping source the app domain may use (e.g. `ashmem`/`ASharedMemory` regions, which are also memfd-based on recent kernels) and write an ADR. Lowering `targetSdk` is impossible (it must be ≥ `minSdk`) |
 | **SPIKE-2** | Which syscalls does a Plasma session hit that the Android app seccomp filter traps, and which of them need *emulation* rather than `-ENOSYS`? | The catch-all handler is required anyway (§6.3.1). This spike fills its policy table | Run `sigsys-probe` and a full Plasma session with `BURROW_SIGSYS_LOG=1` on the device; collect the first-occurrence log | Add emulations to the policy table one by one |
 | **SPIKE-3** | Feasibility is **confirmed by prior art** (a third-party app boots custom AVF VMs on Android 16+ after `pm grant`). Still open: the exact API surface and configuration for a Linux kernel+initrd+disk VM, and which devices advertise support | The whole AVF backend | Test APK on an Android 16+ Pixel 8/9 or tablet: boot to a vsock `Hello` | AVF off on that device; proot remains the default |
 | **SPIKE-4** | Does AVF expose virtio-gpu or display (cross-domain or gfxstream) to custom VMs? | G2 under AVF | Same APK with a GPU config | waypipe + Tier S inside the VM |
 | **SPIKE-5** | Do Debian arm64 binaries (and Burrow-built ones) load on 16 KB-page kernels under proot? | Pixel 16 KB mode and future devices | Boot a Pixel 8+ with 16 KB pages (developer option); run the test rootfs plus a Plasma start; scan the image with `readelf` for `p_align < 0x4000` | Rebuild the offending packages with `-z max-page-size=65536` in the Burrow repo |
 | **SPIKE-6** | Does nested `kwin_wayland` follow host `xdg_toplevel` configure sizes (rotation, resize) and honor fractional scale? | Rotation and resize UX | devhost: resize the headless output and check KWin's output geometry over D-Bus | Restart KWin's output via `kscreen-doctor` from the agent, or patch KWin |
 | **SPIKE-7** | Does G1 (GPU render + shm readback) beat Tier S for the Plasma workload on Adreno and Mali? | Tier choice | Benchmark on reference devices | Keep S as the default; offer G1 only for GL-heavy apps through a per-app env wrapper |
-| **SPIKE-8** | Smallest route to zero-copy KWin GL under proot on Adreno (KWin patch vs GBM shim; AHB→dmabuf import into Turnip, UBWC/modifier handling) | Best proot performance | Prototype on an SD 8 Gen 2/3 device | Stay on G1 or S |
-| **SPIKE-9** | Which API lets a full-screen app capture system keyboard shortcuts (Meta, Alt+Tab) at our target levels? | Desktop keyboard UX | Read the platform docs; build a test activity | Document remapping (e.g. CapsLock → Meta in XKB options) |
+| **SPIKE-8** | Smallest route to zero-copy KWin GL under proot on Adreno 740 (KWin patch vs GBM shim; AHB→dmabuf import into Turnip; linear first, then UBWC layout from gralloc metadata) | Tab S9 headline performance | Prototype on the Tab S9 | Stay on G1 or S on the Tab S9 and keep investigating. This is the top performance item |
+| **SPIKE-9** | Which API lets a full-screen or freeform app capture system keyboard shortcuts (Meta, Alt+Tab) on stock Android 16+ (Pixel 9)? | Desktop keyboard UX | Read the platform docs; build a test activity | Document remapping (e.g. CapsLock → Meta in XKB options) |
+| **SPIKE-10** | Does the T1 translator work for Android apps? It needs `SECCOMP_FILTER_FLAG_NEW_LISTENER`, `NOTIF_ADDFD` with `FLAG_SEND`, `pidfd_getfd` and `process_vm_writev` on the Tab S9 and Pixel 9 kernels and SELinux policy. What speedup does it give? | Thin layer (G0) | Prototype with `stat`/`open` microbenchmarks, then a Plasma cold start | Stay on T0 with the canonicalization cache |
+| **SPIKE-11** | Samsung DeX / One UI specifics on the Tab S9: the exact keep-alive meta-data, the Meta-key capture mechanism, right-click-as-Back suppression, DeX on/off behavior, freeform resize events, and how "Sleeping apps" and battery limits treat a foreground service | DeX-grade UX (G9) | Test activity on the Tab S9 in tablet mode and DeX, with a keyboard and mouse | Document the gaps; keep the overlay fallbacks |
+| **SPIKE-12** | Under proot on Mali (Pixel 9), can host-side `virglrenderer` (Venus on Android Vulkan) allocate guest render targets as AHBs and present them directly? | Pixel 9 proot GPU performance | Prototype after M9's G1 | Stay on G1 (readback) or S |
 
 **Other risks**
 - **Phantom-process kills:** mitigated by detection, user guidance and process trimming. AVF avoids it.
+- **Samsung-specific (Tab S9):**
+  - One UI **Auto Blocker** blocks sideloaded installs and USB commands until it is turned off.
+  - **Sleeping apps / Deep sleeping apps** and battery "Optimized" mode can kill the session.
+
+  Onboarding detects Samsung devices and walks the user through: battery set to *Unrestricted*, Burrow excluded from sleeping apps, and the phantom-process toggle. Samsung's AVF support for third-party VMs is assumed absent; the probe decides.
 - **OEM battery killers** (aggressive OEMs): link to per-OEM guidance; FGS plus "unrestricted battery" prompt (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` is optional and needs justification).
 - **Image size growth:** CI enforces the budget.
 
@@ -627,6 +796,8 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 ## 14. Alternatives considered and future work
 - **VNC or X11-in-app (Termux:X11 style):** rejected for v1. Wayland plus `ASurfaceControl` gives fewer copies and real frame pacing.
 - **QEMU TCG:** too slow. **chroot/root:** excluded by G1.
+- **Samsung's Linux on DeX approach** (an LXD container through a privileged Samsung component): not available to third-party apps. Burrow reproduces the UX unprivileged.
+- **LD_PRELOAD / fakechroot-style path translation instead of proot:** rejected. `ld.so`'s own file opens can't be interposed, and static or Go binaries bypass libc. The T1 seccomp-notify path gets most of the speed without those gaps.
 - **Host compositor as Plasma's compositor (no KWin):** rejected. Plasma needs KWin.
 - **Writing a custom KWin backend:** deferred. The nested `wayland` backend is enough, and SPIKE-8 may add a small patch.
 - **Future:**
@@ -683,6 +854,7 @@ Unit-test every entry.
   "gpu": {"vendor": "Qualcomm", "renderer": "Adreno (TM) 740", "vulkanApi": "1.3", "kgslAccessible": true},
   "avf": {"present": true, "protectedVm": true, "nonProtectedVm": true,
            "permissionsGranted": false, "customImageBoot": "untested|ok|failed", "virtioGpu": "unknown"},
+  "proot": {"execStrategy": "A|B", "translationTier": "T0|T1", "sigsysPolicyApi": 36},
   "selection": {"backend": "proot", "backendReason": "AVF permissions not granted",
                 "graphicsTier": "S", "tierReason": "benchmark pending"}
 }

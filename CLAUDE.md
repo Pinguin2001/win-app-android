@@ -9,7 +9,9 @@ This repo builds **Burrow**: an Android 15+ app that runs a full KDE Plasma 6 de
 3. **Keep `docs/progress.md` current.** Update it in the same commit as the work: tick items and link evidence (test names, CI run, screenshot path). Never tick an acceptance criterion without evidence.
 4. **Deviating from the spec.** Write an ADR in `docs/adr/NNNN-title.md` (context, decision, consequences) and update `SPEC.md` in the same commit. Do not silently diverge.
 5. **No device in the cloud sandbox.** Verify on desktop Linux wherever possible: `burrow-devhost` plus a Debian container (SPEC §10.2). For anything that needs a phone, ship a test APK or test path and write precise manual steps in `docs/progress.md` under "Needs device check".
-6. Small, focused commits. Conventional prefixes (`feat:`, `fix:`, `build:`, `docs:`, `test:`, `spike:`).
+6. **Performance is the north star** (SPEC §1, §5 rule 5, §7). Do not add a layer, copy, thread hop or process hop without a measured reason. Any change to proot, the loader, the compositor hot path or the image states its `burrow-bench` before/after numbers in the commit or PR, or explains why it cannot be measured yet.
+7. **Two primary devices:** Galaxy Tab S9 (proot, Adreno 740, DeX) and Pixel 9 (AVF and proot, Mali-G715). proot MUST keep working on both; never gate a feature on AVF alone.
+8. Small, focused commits. Conventional prefixes (`feat:`, `fix:`, `build:`, `docs:`, `test:`, `spike:`).
 
 ## Code conventions
 - **Kotlin:** UI and Android lifecycle only. Compose + Material 3, coroutines/Flow, no Java, no RxJava. Keep business logic in testable plain classes.
