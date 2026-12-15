@@ -1,0 +1,52 @@
+# debian strace apps, kwin present, host wayland-1
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+org.kde.dolphin: Unknown class  ""  in session saved data!
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+QProcess* GitWidget::gitp(const QStringList&) git not found
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+Program to run not set.
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid width: 0
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid height: 0
+dbus-daemon[71]: [session uid=0 pid=71 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+QProcess* GitWidget::gitp(const QStringList&) git not found
+org.kde.dolphin: Unknown class  ""  in session saved data!
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+Program to run not set.
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid width: 0
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid height: 0
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+{"label": "run", "plasma_exec_s": 0.1}
+## path syscalls during startup (strace -c, %file + readlink*)
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ------------------
+ 52.98    0.044888           4      9644      5968 access
+ 16.07    0.013614           6      2028       346 openat
+ 14.81    0.012545           3      3537      2317 statx
+  8.35    0.007074           2      2545      2444 readlink
+  3.71    0.003141           5       557        72 newfstatat
+  2.05    0.001741         102        17         4 execve
+  0.43    0.000365          20        18         6 linkat
+  0.33    0.000278           4        62           getcwd
+  0.32    0.000271          45         6           rename
+  0.21    0.000180           5        33        21 getxattr
+  0.19    0.000161           9        17           unlink
+  0.15    0.000129           6        19        19 mkdir
+  0.12    0.000101           4        21        16 statfs
+  0.11    0.000092          10         9           chmod
+  0.10    0.000082           5        14         4 inotify_add_watch
+  0.04    0.000030           7         4         4 faccessat2
+  0.02    0.000019           9         2           chdir
+  0.01    0.000010          10         1           chroot
+  0.00    0.000000           0         1           utimensat
+------ ----------- ----------- --------- --------- ------------------
+100.00    0.084721           4     18535     11221 total

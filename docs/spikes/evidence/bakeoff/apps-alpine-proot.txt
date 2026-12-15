@@ -1,0 +1,227 @@
+# alpine proot apps, kwin present, host wayland-1
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=33 comm="kate")
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=0 pid=36 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=0 pid=36 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:36): xdg-desktop-portal-WARNING **: 17:46:40.947: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:36): xdg-desktop-portal-WARNING **: 17:46:40.947: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=0 pid=36 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=57 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[73]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[73]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=57 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:57): xdg-desktop-portal-gtk-WARNING **: 17:46:41.118: error: Could not connect: No such file or directory
+
+dbus-daemon[73]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.1' (uid=0 pid=36 comm="/usr/libexec/xdg-desktop-portal")
+kf.solid.backends.fstab: Failed to acquire watch file descriptor Operation not permitted
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+Program to run not set.
+
+(/usr/libexec/xdg-desktop-portal:36): xdg-desktop-portal-WARNING **: 17:46:41.426: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid width: 0
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid height: 0
+QProcess* GitWidget::gitp(const QStringList&) git not found
+
+(/usr/libexec/xdg-desktop-portal:36): xdg-desktop-portal-WARNING **: 17:46:41.457: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.1' (uid=0 pid=36 comm="/usr/libexec/xdg-desktop-portal")
+org.kde.dolphin: Unknown class  ""  in session saved data!
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/31/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/84/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/84/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/31/root")
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/33/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/33/root")
+dbus-daemon[28]: [session uid=0 pid=28 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/93/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/32/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/32/root")
+proot info: vpid 1: terminated with signal 15
+{"label": "warmup", "plasma_exec_s": 0.1, "ready_s": 1.61, "cpu_s": 3.13}
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=114 comm="kate")
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=0 pid=117 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=0 pid=117 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:117): xdg-desktop-portal-WARNING **: 17:46:46.691: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:117): xdg-desktop-portal-WARNING **: 17:46:46.691: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=0 pid=117 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=138 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[156]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[156]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=138 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:138): xdg-desktop-portal-gtk-WARNING **: 17:46:46.862: error: Could not connect: No such file or directory
+
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[156]: Successfully activated service 'org.a11y.atspi.Registry'
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.1' (uid=0 pid=117 comm="/usr/libexec/xdg-desktop-portal")
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+kf.solid.backends.fstab: Failed to acquire watch file descriptor Operation not permitted
+QProcess* GitWidget::gitp(const QStringList&) git not found
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:117): xdg-desktop-portal-WARNING **: 17:46:47.156: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/libexec/xdg-desktop-portal:117): xdg-desktop-portal-WARNING **: 17:46:47.209: Failed to connect to PipeWire: Couldn't connect to PipeWire
+Program to run not set.
+org.kde.dolphin: Unknown class  ""  in session saved data!
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.1' (uid=0 pid=117 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/114/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/163/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/112/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/163/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/112/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/114/root")
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/113/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/113/root")
+dbus-daemon[109]: [session uid=0 pid=109 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/175/root")
+proot info: vpid 1: terminated with signal 15
+{"label": "run1", "plasma_exec_s": 0.1, "ready_s": 1.11, "cpu_s": 2.56}
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=195 comm="kate")
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=0 pid=198 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=0 pid=198 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:198): xdg-desktop-portal-WARNING **: 17:46:51.896: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:198): xdg-desktop-portal-WARNING **: 17:46:51.896: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=0 pid=198 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=219 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[237]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[237]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=219 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:219): xdg-desktop-portal-gtk-WARNING **: 17:46:52.041: error: Could not connect: No such file or directory
+
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[237]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.1' (uid=0 pid=198 comm="/usr/libexec/xdg-desktop-portal")
+kf.solid.backends.fstab: Failed to acquire watch file descriptor Operation not permitted
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+QProcess* GitWidget::gitp(const QStringList&) git not found
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:198): xdg-desktop-portal-WARNING **: 17:46:52.408: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+Program to run not set.
+org.kde.dolphin: Unknown class  ""  in session saved data!
+
+(/usr/libexec/xdg-desktop-portal:198): xdg-desktop-portal-WARNING **: 17:46:52.463: Failed to connect to PipeWire: Couldn't connect to PipeWire
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid width: 0
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid height: 0
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.1' (uid=0 pid=198 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/195/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/245/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/193/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/193/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/245/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/195/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/194/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/194/root")
+dbus-daemon[190]: [session uid=0 pid=190 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/256/root")
+proot info: vpid 1: terminated with signal 15
+{"label": "run2", "plasma_exec_s": 0.1, "ready_s": 1.11, "cpu_s": 2.62}
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=276 comm="kate")
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=0 pid=279 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=0 pid=279 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:279): xdg-desktop-portal-WARNING **: 17:46:57.184: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:279): xdg-desktop-portal-WARNING **: 17:46:57.184: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=0 pid=279 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=300 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[316]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[316]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=300 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:300): xdg-desktop-portal-gtk-WARNING **: 17:46:57.323: error: Could not connect: No such file or directory
+
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[316]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.1' (uid=0 pid=279 comm="/usr/libexec/xdg-desktop-portal")
+kf.solid.backends.fstab: Failed to acquire watch file descriptor Operation not permitted
+QProcess* GitWidget::gitp(const QStringList&) git not found
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+Program to run not set.
+
+(/usr/libexec/xdg-desktop-portal:279): xdg-desktop-portal-WARNING **: 17:46:57.685: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid width: 0
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid height: 0
+
+(/usr/libexec/xdg-desktop-portal:279): xdg-desktop-portal-WARNING **: 17:46:57.737: Failed to connect to PipeWire: Couldn't connect to PipeWire
+org.kde.dolphin: Unknown class  ""  in session saved data!
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.1' (uid=0 pid=279 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/276/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/274/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/326/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/326/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/274/root")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/276/root")
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/275/root")
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid width: 0
+qt.qpa.wayland: Configure event with maximized or fullscreen state contains invalid height: 0
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/275/root")
+dbus-daemon[271]: [session uid=0 pid=271 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Unable to open /proc/336/root")
+proot info: vpid 1: terminated with signal 15
+{"label": "run3", "plasma_exec_s": 0.1, "ready_s": 1.31, "cpu_s": 2.82}
+## plasma.log tail
+tail: cannot open '/tmp/plasma.log' for reading: No such file or directory

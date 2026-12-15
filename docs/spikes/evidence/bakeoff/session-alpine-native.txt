@@ -1,0 +1,169 @@
+# alpine native, kwin present, host wayland-1
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.2' (uid=0 pid=32 comm="plasmashell")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=0 pid=41 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.3' (uid=0 pid=41 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:41): xdg-desktop-portal-WARNING **: 17:38:52.497: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:41): xdg-desktop-portal-WARNING **: 17:38:52.498: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=0 pid=41 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.2' (uid=0 pid=32 comm="plasmashell")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=60 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[78]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[78]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=60 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:60): xdg-desktop-portal-gtk-WARNING **: 17:38:52.625: error: Could not connect: No such file or directory
+
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[78]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.3' (uid=0 pid=41 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:41): xdg-desktop-portal-WARNING **: 17:38:52.798: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/libexec/xdg-desktop-portal:41): xdg-desktop-portal-WARNING **: 17:38:52.807: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.3' (uid=0 pid=41 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+{"label": "warmup", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 1.21, "cpu_s": 1.69}
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.2' (uid=0 pid=113 comm="plasmashell")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=0 pid=122 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.3' (uid=0 pid=122 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:122): xdg-desktop-portal-WARNING **: 17:38:57.720: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:122): xdg-desktop-portal-WARNING **: 17:38:57.720: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=0 pid=122 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.2' (uid=0 pid=113 comm="plasmashell")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=141 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[159]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[159]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=141 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:141): xdg-desktop-portal-gtk-WARNING **: 17:38:57.794: error: Could not connect: No such file or directory
+
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.3' (uid=0 pid=122 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[159]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:122): xdg-desktop-portal-WARNING **: 17:38:57.947: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/libexec/xdg-desktop-portal:122): xdg-desktop-portal-WARNING **: 17:38:57.956: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.3' (uid=0 pid=122 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+{"label": "run1", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 0.81, "cpu_s": 1.35}
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.2' (uid=0 pid=193 comm="plasmashell")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=0 pid=202 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.3' (uid=0 pid=202 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:202): xdg-desktop-portal-WARNING **: 17:39:02.572: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:202): xdg-desktop-portal-WARNING **: 17:39:02.572: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=0 pid=202 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.2' (uid=0 pid=193 comm="plasmashell")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=221 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[239]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[239]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=221 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:221): xdg-desktop-portal-gtk-WARNING **: 17:39:02.641: error: Could not connect: No such file or directory
+
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[239]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.3' (uid=0 pid=202 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:202): xdg-desktop-portal-WARNING **: 17:39:02.800: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/libexec/xdg-desktop-portal:202): xdg-desktop-portal-WARNING **: 17:39:02.814: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.3' (uid=0 pid=202 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+dbus-daemon[192]: [session uid=0 pid=192 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+{"label": "run2", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 0.81, "cpu_s": 1.38}
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.2' (uid=0 pid=273 comm="plasmashell")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=0 pid=282 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.3' (uid=0 pid=282 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:282): xdg-desktop-portal-WARNING **: 17:39:07.457: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:282): xdg-desktop-portal-WARNING **: 17:39:07.457: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=0 pid=282 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.2' (uid=0 pid=273 comm="plasmashell")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=301 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[319]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[319]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=301 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:301): xdg-desktop-portal-gtk-WARNING **: 17:39:07.533: error: Could not connect: No such file or directory
+
+dbus-daemon[319]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.3' (uid=0 pid=282 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:282): xdg-desktop-portal-WARNING **: 17:39:07.686: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/libexec/xdg-desktop-portal:282): xdg-desktop-portal-WARNING **: 17:39:07.693: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.3' (uid=0 pid=282 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: App info not found for 'org.kde.ActivityManager'")
+dbus-daemon[272]: [session uid=0 pid=272 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+{"label": "run3", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 0.8, "cpu_s": 1.34}
+## plasma.log tail
+Could not load a session backend. Session management operations such as shutdown will not be operational. This is a setup issue.
+qt.qml.propertyCache.append: Member visible of the object PlasmaQuick::Dialog overrides a member of the base object. Consider renaming it or adding final or override specifier
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")

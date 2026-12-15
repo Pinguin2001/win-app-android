@@ -1,0 +1,51 @@
+# debian strace, kwin present, host wayland-1
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.1' (uid=0 pid=32 comm="plasmashell")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.4' (uid=0 pid=52 comm="/usr/lib/x86_64-linux-gnu/libexec/kf6/kioworker /u")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.kde.kded6'
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+System timezone has been changed, new timezone is "Etc/UTC"
+Could not load a session backend. Session management operations such as shutdown will not be operational. This is a setup issue.
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.1' (uid=0 pid=32 comm="plasmashell")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+dbus-daemon[115]: [session uid=0 pid=115 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[115]: [session uid=0 pid=115 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.1' (uid=0 pid=116 comm="plasmashell")
+dbus-daemon[115]: [session uid=0 pid=115 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+dbus-daemon[115]: [session uid=0 pid=115 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.1' (uid=0 pid=116 comm="plasmashell")
+dbus-daemon[115]: [session uid=0 pid=115 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.6' (uid=0 pid=152 comm="/usr/lib/x86_64-linux-gnu/libexec/kf6/kioworker /u")
+dbus-daemon[115]: [session uid=0 pid=115 pidfd=5] Successfully activated service 'org.kde.kded6'
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+Could not load a session backend. Session management operations such as shutdown will not be operational. This is a setup issue.
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
+org.kde.plasma.waitforname: WaitForName: Service was not registered within timeout
+dbus-daemon[115]: [session uid=0 pid=115 pidfd=5] Activated service 'org.kde.KSplash' failed: Process org.kde.KSplash exited with status 1
+{"label": "run", "kwin_socket_s": 0.3, "plasma_exec_s": 0.3}
+## path syscalls during startup (strace -c, %file + readlink*)
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ------------------
+ 28.13    0.064127           5     11401      1655 newfstatat
+ 21.13    0.048168           7      6167      5838 readlink
+ 17.96    0.040943           6      5961      1829 statx
+ 16.13    0.036768           8      4358       895 openat
+ 13.61    0.031012           6      5080      2390 access
+  1.00    0.002270          15       149           getcwd
+  0.45    0.001035           5       198       198 mkdir
+  0.34    0.000783          15        51         8 inotify_add_watch
+  0.30    0.000693          16        41        17 linkat
+  0.22    0.000510          24        21         4 execve
+  0.21    0.000480          20        23         1 unlink
+  0.20    0.000460          27        17           rename
+  0.17    0.000382           5        64        28 statfs
+  0.07    0.000167          18         9         9 getxattr
+  0.04    0.000093           8        11           chmod
+  0.02    0.000036          12         3           faccessat2
+  0.00    0.000000           0         2           chdir
+  0.00    0.000000           0         1           chroot
+  0.00    0.000000           0         1           utimensat
+------ ----------- ----------- --------- --------- ------------------
+100.00    0.227927           6     33558     12872 total

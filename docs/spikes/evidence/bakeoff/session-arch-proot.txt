@@ -1,0 +1,94 @@
+# arch proot, kwin present, host wayland-1
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=0 pid=30 comm="plasmashell")
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.2' (uid=0 pid=38 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=0 pid=38 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/lib/xdg-desktop-portal:38): xdg-desktop-portal-WARNING **: 17:41:47.155: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.4 was not provided by any .service files
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.2' (uid=0 pid=38 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+
+(/usr/lib/xdg-desktop-portal:38): xdg-desktop-portal-WARNING **: 17:41:47.335: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/lib/xdg-desktop-portal:38): xdg-desktop-portal-WARNING **: 17:41:47.354: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.2' (uid=0 pid=38 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.1' (uid=0 pid=30 comm="plasmashell")
+dbus-daemon[29]: [session uid=0 pid=29 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+proot info: vpid 1: terminated with signal 15
+{"label": "warmup", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 1.91, "cpu_s": 2.21}
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=0 pid=92 comm="plasmashell")
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.2' (uid=0 pid=100 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=0 pid=100 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/lib/xdg-desktop-portal:100): xdg-desktop-portal-WARNING **: 17:41:53.150: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.4 was not provided by any .service files
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.2' (uid=0 pid=100 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.1' (uid=0 pid=92 comm="plasmashell")
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+
+(/usr/lib/xdg-desktop-portal:100): xdg-desktop-portal-WARNING **: 17:41:53.324: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/lib/xdg-desktop-portal:100): xdg-desktop-portal-WARNING **: 17:41:53.358: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.2' (uid=0 pid=100 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[91]: [session uid=0 pid=91 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+proot info: vpid 1: terminated with signal 15
+{"label": "run1", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 1.2, "cpu_s": 1.6}
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=0 pid=152 comm="plasmashell")
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.2' (uid=0 pid=160 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=0 pid=160 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/lib/xdg-desktop-portal:160): xdg-desktop-portal-WARNING **: 17:41:58.441: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.4 was not provided by any .service files
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.2' (uid=0 pid=160 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.1' (uid=0 pid=152 comm="plasmashell")
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+
+(/usr/lib/xdg-desktop-portal:160): xdg-desktop-portal-WARNING **: 17:41:58.622: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/lib/xdg-desktop-portal:160): xdg-desktop-portal-WARNING **: 17:41:58.650: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.2' (uid=0 pid=160 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[151]: [session uid=0 pid=151 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+proot info: vpid 1: terminated with signal 15
+{"label": "run2", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 1.2, "cpu_s": 1.61}
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=0 pid=212 comm="plasmashell")
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.2' (uid=0 pid=220 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=0 pid=220 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/lib/xdg-desktop-portal:220): xdg-desktop-portal-WARNING **: 17:42:03.745: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.4 was not provided by any .service files
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.2' (uid=0 pid=220 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.1' (uid=0 pid=212 comm="plasmashell")
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+
+(/usr/lib/xdg-desktop-portal:220): xdg-desktop-portal-WARNING **: 17:42:03.964: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/lib/xdg-desktop-portal:220): xdg-desktop-portal-WARNING **: 17:42:04.015: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.2' (uid=0 pid=220 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[211]: [session uid=0 pid=211 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+proot info: vpid 1: terminated with signal 15
+{"label": "run3", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 1.31, "cpu_s": 1.67}
+## plasma.log tail

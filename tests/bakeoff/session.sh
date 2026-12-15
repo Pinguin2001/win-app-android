@@ -26,7 +26,16 @@ if [ "${WORKLOAD:-plasma}" = apps ]; then
 fi
 genv=(env -i HOME=/root/bake USER=root XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=$host
       PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin LANG=C.UTF-8 XDG_SESSION_TYPE=wayland
-      XDG_CURRENT_DESKTOP=KDE KWIN_COMPOSE=Q QT_QUICK_BACKEND=software)
+      XDG_CURRENT_DESKTOP=KDE QT_QUICK_BACKEND=software)
+# KWIN_GL=llvmpipe|zink: OpenGL compositing on the Burrow-patched KWin (patches/kwin), surfaceless
+# EGL + shm readback, the way it runs in the app. Unset: QPainter, which only KWin <= 6.7 has.
+case "${KWIN_GL:-}" in
+  "") genv+=(KWIN_COMPOSE=Q) ;;
+  llvmpipe) genv+=(BURROW_KWIN_SURFACELESS=1 GALLIUM_DRIVER=llvmpipe) ;;
+  zink) genv+=(BURROW_KWIN_SURFACELESS=1 MESA_LOADER_DRIVER_OVERRIDE=zink) ;;
+  *) echo "bad KWIN_GL $KWIN_GL"; exit 2 ;;
+esac
+tag=${WORKLOAD:-plasma}${KWIN_GL:+-gl-$KWIN_GL}
 case $mode in
   native) cmd=("${genv[@]}" chroot $R /bin/sh -c "$inner") ;;
   proot)  cmd=("${genv[@]}" /opt/proot --kill-on-exit --sysvipc -0 -r $R -b /dev -b /proc -b /sys -b /tmp /bin/sh -c "$inner") ;;
@@ -34,17 +43,20 @@ case $mode in
   *) echo "bad mode $mode"; exit 2 ;;
 esac
 
-echo "# $d $mode ${WORKLOAD:-plasma}, kwin $(ls $R/usr/bin/kwin_wayland >/dev/null 2>&1 && echo present), host $host"
+echo "# $d $mode $tag, kwin $(ls $R/usr/bin/kwin_wayland >/dev/null 2>&1 && echo present), host $host"
 if [ "$mode" = strace ]; then
   # Warm-up natively, then one traced run with a fixed window (strace slows everything down).
   python3 /opt/bake/measure.py --root $R --timeout 120 -- "${genv[@]}" chroot $R /bin/sh -c "$inner" >/dev/null
   python3 /opt/bake/measure.py --root $R --fixed 90 --sigint-first -- "${cmd[@]}"
-  sleep 1; echo "## path syscalls during startup (strace -c, %file + readlink*)"; cat /tmp/strace.txt
+  # strace writes its -c summary only after detaching from every tracee.
+  for i in $(seq 120); do [ -s /tmp/strace.txt ] && ! pgrep -x strace >/dev/null && break; sleep 0.5; done
+  echo "## path syscalls during startup (strace -c, %file + readlink*)"; cat /tmp/strace.txt
   exit 0
 fi
 python3 /opt/bake/measure.py --root $R --timeout 180 --label warmup -- "${cmd[@]}"
 for r in $(seq "$n"); do
-  shot=""; [ "$r" = "$n" ] && shot="--shot /results/shot-$d-$mode-${WORKLOAD:-plasma}.png --host $host"
+  shot=""; [ "$r" = "$n" ] && shot="--shot /results/shot-$d-$mode-$tag.png --host $host"
   python3 /opt/bake/measure.py --root $R --timeout 180 --label run$r $shot -- "${cmd[@]}"
 done
 echo "## plasma.log tail"; tail -5 /tmp/plasma.log
+[ -n "${KWIN_GL:-}" ] && { echo "## kwin.log (compositing)"; grep -iE "surfaceless|readback|OpenGL|compositor|renderer|quit" /tmp/kwin.log | head -12; }

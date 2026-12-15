@@ -16,7 +16,7 @@ def runs(d, mode):
     return out
 
 def med(xs): return statistics.median(xs) if xs else None
-def f(x, unit=""): return "—" if x is None else f"{x:.1f}{unit}"
+def f(x, unit=""): return "—" if x is None else f"{x:.2f}{unit}"
 
 print("| | " + " | ".join(D) + " |\n|---|" + "---|" * len(D))
 sizes = {}
@@ -40,22 +40,18 @@ def scale_ok(d):
     return " ".join(ok)
 print("| fractional scale (1.5, 1.75) | " + " | ".join(scale_ok(d) for d in D) + " |")
 
-for mode in ("native", "proot"):
-    for key, label in (("ready_s", "session ready, wall s"), ("cpu_s", "session ready, CPU s")):
-        vals = []
-        for d in D:
-            r = runs(d, mode); xs = [j[key] for j in r if key in j]
-            tag = "" if len(xs) == len(r) and r else f" ({len(xs)}/{len(r)} ok)"
-            vals.append(f(med(xs)) + tag)
-        print(f"| {mode}: {label} (median) | " + " | ".join(vals) + " |")
-ov = []
-for d in D:
-    n = med([j["cpu_s"] for j in runs(d, "native") if "cpu_s" in j]); p = med([j["cpu_s"] for j in runs(d, "proot") if "cpu_s" in j])
-    ov.append(f"{p / n:.2f}×" if n and p else "—")
-print("| proot CPU overhead (proot / native) | " + " | ".join(ov) + " |")
+def kwin_minor(d):
+    m = re.search(r"(?:\d+:)?6\.(\d+)", sizes.get(d, ("",))[0])
+    return int(m.group(1)) if m else None
 
-def sysc(d):
-    p = res / f"syscalls-{d}.txt"
+def runs(d, mode, prefix):
+    p = res / f"{prefix}-{d}-{mode}.txt"
+    if not p.exists(): return []
+    return [j for j in (json.loads(l) for l in p.read_text().splitlines() if l.startswith("{"))
+            if j.get("label", "").startswith("run")]
+
+def sysc(name):
+    p = res / name
     if not p.exists(): return None, {}
     calls, tot = {}, None
     for line in p.read_text().splitlines():
@@ -64,8 +60,30 @@ def sysc(d):
             if m.group(2) == "total": tot = int(m.group(1))
             else: calls[m.group(2)] = int(m.group(1))
     return tot, calls
-tc = {d: sysc(d) for d in D}
-print("| path syscalls during startup (native, strace) | " + " | ".join(str(tc[d][0] or "—") for d in D) + " |")
-names = sorted({n for d in D for n in tc[d][1]}, key=lambda n: -max(tc[d][1].get(n, 0) for d in D))[:8]
-for n in names:
-    print(f"| &nbsp;&nbsp;{n} | " + " | ".join(str(tc[d][1].get(n, 0)) for d in D) + " |")
+
+def workload(title, prefix, sysfile, needs_qpainter):
+    print(f"| **{title}** | " + " | ".join("" for _ in D) + " |")
+    invalid = {d for d in D if needs_qpainter and (kwin_minor(d) or 0) >= 8}
+    for mode in ("native", "proot"):
+        for key, label in (("ready_s", "ready, wall s"), ("cpu_s", "ready, CPU s")):
+            vals = []
+            for d in D:
+                if d in invalid: vals.append("n/a: KWin 6.8 has no QPainter"); continue
+                r = runs(d, mode, prefix); xs = [j[key] for j in r if key in j]
+                tag = "" if len(xs) == len(r) and r else f" ({len(xs)}/{len(r)} ok)"
+                vals.append(f(med(xs)) + tag)
+            print(f"| {mode}: {label} (median of 3) | " + " | ".join(vals) + " |")
+    ov = []
+    for d in D:
+        n = med([j["cpu_s"] for j in runs(d, "native", prefix) if "cpu_s" in j])
+        p = med([j["cpu_s"] for j in runs(d, "proot", prefix) if "cpu_s" in j])
+        ov.append("—" if d in invalid or not (n and p) else f"{p / n:.2f}×")
+    print("| proot CPU overhead (proot / native) | " + " | ".join(ov) + " |")
+    tc = {d: (None, {}) if d in invalid else sysc(sysfile.format(d=d)) for d in D}
+    print("| path syscalls during startup (native, strace) | " + " | ".join(str(tc[d][0] or "—") for d in D) + " |")
+    names = sorted({n for d in D for n in tc[d][1]}, key=lambda n: -max(tc[d][1].get(n, 0) for d in D))[:6]
+    for n in names:
+        print(f"| &nbsp;&nbsp;{n} | " + " | ".join(str(tc[d][1].get(n, 0)) for d in D) + " |")
+
+workload("Plasma session (nested KWin + plasmashell)", "session", "syscalls-{d}.txt", True)
+workload("Apps (Konsole + Dolphin + Kate on the host, no KWin)", "apps", "apps-syscalls-{d}.txt", False)

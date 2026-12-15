@@ -1,0 +1,182 @@
+# alpine strace apps, kwin present, host wayland-1
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=36 comm="kate")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=0 pid=39 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=0 pid=39 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:39): xdg-desktop-portal-WARNING **: 17:57:53.994: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.4 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:39): xdg-desktop-portal-WARNING **: 17:57:53.994: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=0 pid=39 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=59 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[80]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[80]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=59 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:59): xdg-desktop-portal-gtk-WARNING **: 17:57:54.104: error: Could not connect: No such file or directory
+
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.1' (uid=0 pid=39 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[80]: Successfully activated service 'org.a11y.atspi.Registry'
+Program to run not set.
+org.kde.dolphin: Unknown class  ""  in session saved data!
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+QProcess* GitWidget::gitp(const QStringList&) git not found
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:39): xdg-desktop-portal-WARNING **: 17:57:54.275: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/libexec/xdg-desktop-portal:39): xdg-desktop-portal-WARNING **: 17:57:54.287: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.1' (uid=0 pid=39 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+kf.kio.workers.trash: Should never happen: couldn't get mountpoint for $HOME
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=117 comm="kate")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=0 pid=120 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=0 pid=120 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/libexec/xdg-desktop-portal:120): xdg-desktop-portal-WARNING **: 17:57:58.962: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:120): xdg-desktop-portal-WARNING **: 17:57:58.962: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=0 pid=120 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=0 pid=141 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[161]: org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[161]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=0 pid=141 comm="/usr/libexec/xdg-desktop-portal-gtk")
+
+(xdg-desktop-portal-gtk:141): xdg-desktop-portal-gtk-WARNING **: 17:57:59.323: error: Could not connect: No such file or directory
+
+dbus-daemon[161]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.1' (uid=0 pid=120 comm="/usr/libexec/xdg-desktop-portal")
+Program to run not set.
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+xdp-kde-clipboard: Couldn't bind data control - clipboard will not work
+
+(/usr/libexec/xdg-desktop-portal:120): xdg-desktop-portal-WARNING **: 17:57:59.885: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+org.kde.dolphin: Unknown class  ""  in session saved data!
+QProcess* GitWidget::gitp(const QStringList&) git not found
+
+(/usr/libexec/xdg-desktop-portal:120): xdg-desktop-portal-WARNING **: 17:57:59.957: Failed to connect to PipeWire: Couldn't connect to PipeWire
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.1' (uid=0 pid=120 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+dbus-daemon[112]: [session uid=0 pid=112 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.portal.Error.Failed", "Could not register app ID: Connection already associated with an application ID")
+kf.kio.workers.trash: Should never happen: couldn't get mountpoint for $HOME
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+{"label": "run", "plasma_exec_s": 0.1}
+## path syscalls during startup (strace -c, %file + readlink*)
+140   ???( <detached ...>
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ------------------
+ 38.58    0.050869           5      9933      4499 access
+ 26.21    0.034565           7      4531      1929 open
+ 13.43    0.017710           4      4229      2718 statx
+  9.90    0.013049           4      3166      2984 readlink
+  8.49    0.011193          10      1108       197 stat
+  1.17    0.001547          57        27         5 execve
+  0.67    0.000888          13        68        42 inotify_add_watch
+  0.27    0.000355          18        19           unlink
+  0.23    0.000306          15        20         7 linkat
+  0.23    0.000297          42         7           rename
+  0.14    0.000179          11        16           listxattr
+  0.10    0.000138           2        50        24 openat
+  0.10    0.000136           9        14         3 statfs
+  0.10    0.000129           4        26        26 mkdir
+  0.10    0.000128          25         5           newfstatat
+  0.07    0.000093           1        52           getcwd
+  0.07    0.000091           3        23        11 getxattr
+  0.06    0.000074           6        11           chmod
+  0.04    0.000054          27         2           faccessat2
+  0.04    0.000053          26         2           lstat
+  0.00    0.000000           0         1           chdir
+  0.00    0.000000           0         1           chroot
+  0.00    0.000000           0         1         1 utimensat
+------ ----------- ----------- --------- --------- ------------------
+100.00    0.131854           5     23312     12446 total

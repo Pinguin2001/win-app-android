@@ -1,0 +1,12 @@
+##### alpine S=1.5
+start (host 2560x1600 @ 1.5): width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+host rotated 1600x2560: width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+host back 2560x1600: width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+freeform 801x533 logical: width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+kwin alive
+##### alpine S=1.75
+start (host 2560x1600 @ 1.75): width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+host rotated 1600x2560: width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+host back 2560x1600: width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+freeform 801x533 logical: width: 1024 px, height: 768 px | logical_width: 1024, logical_height: 768
+kwin alive

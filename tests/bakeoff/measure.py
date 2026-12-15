@@ -72,8 +72,14 @@ def main():
     if a.shot and "ready_s" in res:
         env = dict(os.environ, WAYLAND_DISPLAY=a.host, XDG_RUNTIME_DIR="/tmp/xdg")
         subprocess.run(["grim", a.shot], env=env, check=False)
-    sig = signal.SIGINT if a.sigint_first else signal.SIGTERM
-    try: os.killpg(p.pid, sig)
+    if a.sigint_first:
+        # SIGINT to strace alone: it detaches from every tracee and writes its -c summary.
+        # Signalling the whole group kills the tracees first and strace can be SIGKILLed mid-write.
+        try: os.kill(p.pid, signal.SIGINT)
+        except ProcessLookupError: pass
+        try: p.wait(timeout=60)
+        except subprocess.TimeoutExpired: pass
+    try: os.killpg(p.pid, signal.SIGTERM)
     except ProcessLookupError: pass
     try: p.wait(timeout=10)
     except subprocess.TimeoutExpired:

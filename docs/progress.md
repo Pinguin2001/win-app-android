@@ -20,6 +20,11 @@ Device runs for every ⧗ item: [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md
 | SPIKE-11 Samsung DeX / One UI specifics (Tab S9) | ⧗ | [SPIKE-11](spikes/SPIKE-11-samsung-dex.md) | Input & DeX lab ready |
 | SPIKE-12 Venus AHB presentation on Mali (Pixel 9, proot) | ☐ (open) | [SPIKE-12](spikes/SPIKE-12-venus-ahb-mali.md) | After M9 G1 |
 
+**Base-image bake-off (input to O3 / ADR-0003)** ([report](spikes/BAKEOFF-base-image.md), [table](spikes/evidence/bakeoff/summary.md)):
+- [x] Debian testing vs Alpine 3.25 vs Arch, same package set, x86_64: size, fractional scale, Plasma start, apps start (native and proot), path-syscall counts. Debian is smallest (482 MiB zstd) and lowest CPU; Alpine ~1.9× Debian's native CPU.
+- [x] Found: KWin 6.8 has no QPainter compositing, so unpatched 6.8 cannot run nested in an app → ADR-0005 (KWin patch).
+- [ ] Portal-free rerun of the apps workload (Alpine and Arch activate `xdg-desktop-portal`, Debian has none installed).
+
 **M0 acceptance (SPEC §11)**
 - [x] All spike reports exist (`docs/spikes/SPIKE-1…12`).
 - [ ] SPIKE-1 names the working exec strategy for each primary device: ⧗ pending device check. B works in simulation, so no NO-GO is possible.

@@ -1,0 +1,69 @@
+# arch strace apps, kwin present, host wayland-1
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=36 comm="kate")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=0 pid=41 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.3' (uid=0 pid=41 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.3' (uid=0 pid=41 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/lib/xdg-desktop-portal:41): xdg-desktop-portal-WARNING **: 18:00:30.829: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.portal.Error.Failed: Can't mount path /tmp/xdg/doc
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.3' (uid=0 pid=41 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+
+(/usr/lib/xdg-desktop-portal:41): xdg-desktop-portal-WARNING **: 18:00:30.940: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/lib/xdg-desktop-portal:41): xdg-desktop-portal-WARNING **: 18:00:30.949: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.3' (uid=0 pid=41 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=0 pid=104 comm="kate")
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.2' (uid=0 pid=107 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=0 pid=107 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device /dev/fuse not found. Kernel module not loaded?
+error: fuse init failed: Can't mount path /tmp/xdg/doc
+
+(/usr/lib/xdg-desktop-portal:107): xdg-desktop-portal-WARNING **: 18:00:35.721: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.5 was not provided by any .service files
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.2' (uid=0 pid=107 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+
+(/usr/lib/xdg-desktop-portal:107): xdg-desktop-portal-WARNING **: 18:00:36.129: Failed to create RealtimeKit proxy: Could not connect: No such file or directory
+
+(/usr/lib/xdg-desktop-portal:107): xdg-desktop-portal-WARNING **: 18:00:36.191: Failed to connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kwallet' requested by ':1.2' (uid=0 pid=107 comm="/usr/lib/xdg-desktop-portal")
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[99]: [session uid=0 pid=99 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kwallet'
+{"label": "run", "plasma_exec_s": 0.1}
+## path syscalls during startup (strace -c, %file + readlink*)
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ------------------
+ 38.85    0.056208           5     10021      4620 access
+ 23.03    0.033322           8      3725       843 openat
+ 12.62    0.018251           4      4227      2668 statx
+ 10.04    0.014524           4      3081      2966 readlink
+  9.65    0.013958           7      1917       211 newfstatat
+  4.10    0.005936         282        21         2 execve
+  0.60    0.000871          14        59        42 inotify_add_watch
+  0.26    0.000379           8        45        24 getxattr
+  0.21    0.000311          15        20         7 linkat
+  0.16    0.000237           4        50           getcwd
+  0.13    0.000187          26         7           rename
+  0.11    0.000156          14        11         3 statfs
+  0.08    0.000122           7        16           unlink
+  0.07    0.000096           4        21        21 mkdir
+  0.03    0.000050           5        10           chmod
+  0.01    0.000021          10         2           chdir
+  0.01    0.000013          13         1           utimensat
+  0.01    0.000013          13         1         1 faccessat2
+  0.01    0.000011          11         1           chroot
+  0.00    0.000000           0        12           listxattr
+------ ----------- ----------- --------- --------- ------------------
+100.00    0.144666           6     23248     11408 total
