@@ -16,7 +16,7 @@ esac
 kenv+=(${STEADY_ENV:-})  # extra env for experiments, e.g. "LP_NUM_THREADS=1"
 cpu() { awk '{print $14 + $15}' /proc/$1/stat; }   # utime + stime, clock ticks
 hz=$(getconf CLK_TCK)
-printf 'output HEADLESS-1 resolution 1920x1200 scale 1\ndefault_border none\nfor_window [title=".*"] fullscreen enable\n' > /tmp/sway.cfg
+printf 'output HEADLESS-1 resolution 1920x1200 scale %s\ndefault_border none\nfor_window [title=".*"] fullscreen enable\n' "${STEADY_SCALE:-1}" > /tmp/sway.cfg
 for r in $(seq "$n"); do
   WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c /tmp/sway.cfg >/tmp/sway.log 2>&1 & sp=$!
   for i in $(seq 50); do ls $XDG_RUNTIME_DIR/wayland-? >/dev/null 2>&1 && break; sleep 0.2; done

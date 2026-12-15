@@ -1,0 +1,297 @@
+From e72703af1deb3fb83dca797f40dff55bdccf27a3 Mon Sep 17 00:00:00 2001
+From: Burrow <burrow@invalid>
+Date: Tue, 15 Dec 2026 20:02:43 +0000
+Subject: [PATCH 2/2] Burrow: client wl_shm buffers on overlay layers of the
+ nested Wayland backend
+
+With the surfaceless device (BURROW_KWIN_SURFACELESS=1, opt out with
+BURROW_KWIN_SHM_OVERLAYS=0), a fast-updating window whose client uses wl_shm
+is put on a generic layer as is: the host gets the client's buffer as a
+subsurface, and KWin neither composites nor reads it back.
+
+- Scene: shm buffers are overlay candidates (KWin's update-rate rule kept).
+  Their rounded-corner clip is ignored (square corners while on a layer)
+  instead of requiring an opaque underlay.
+- Compositor: direct scanout of shm buffers on layers that support it, and
+  the frame's damage is handed to the layer (setScanoutDamage).
+- Wayland layers: accept ARGB8888/XRGB8888 linear, pass the client damage
+  when the previous commit was the same item, the whole buffer otherwise.
+- importShmBuffer: the pool covers the buffer's offset.
+---
+ src/backends/wayland/wayland_backend.cpp     |  3 +-
+ src/backends/wayland/wayland_egl_backend.cpp | 46 ++++++++++++++++++--
+ src/backends/wayland/wayland_egl_backend.h   |  9 ++++
+ src/backends/wayland/wayland_layer.cpp       |  2 +-
+ src/compositor.cpp                           | 21 ++++++++-
+ src/core/outputlayer.cpp                     |  9 ++++
+ src/core/outputlayer.h                       | 10 +++++
+ src/scene/workspacescene.cpp                 | 15 +++++--
+ 8 files changed, 106 insertions(+), 9 deletions(-)
+
+diff --git a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
+index eea1fc8..61e5466 100644
+--- a/src/backends/wayland/wayland_backend.cpp
++++ b/src/backends/wayland/wayland_backend.cpp
+@@ -658,7 +658,8 @@ static wl_buffer *importShmBuffer(WaylandDisplay *display, const ShmAttributes *
+         break;
+     }
+ 
+-    wl_shm_pool *pool = wl_shm_create_pool(display->shm(), attributes->fd.get(), attributes->size.height() * attributes->stride);
++    // Burrow: a client buffer can sit at an offset inside its pool
++    wl_shm_pool *pool = wl_shm_create_pool(display->shm(), attributes->fd.get(), attributes->offset + attributes->size.height() * attributes->stride);
+     wl_buffer *buffer = wl_shm_pool_create_buffer(pool,
+                                                   attributes->offset,
+                                                   attributes->size.width(),
+diff --git a/src/backends/wayland/wayland_egl_backend.cpp b/src/backends/wayland/wayland_egl_backend.cpp
+index 0c411de..7d9868d 100644
+--- a/src/backends/wayland/wayland_egl_backend.cpp
++++ b/src/backends/wayland/wayland_egl_backend.cpp
+@@ -184,6 +184,7 @@ std::optional<OutputLayerBeginFrameInfo> WaylandEglLayer::beginFrame(OutputFrame
+         m_damageJournal.clear();
+     }
+ 
++    m_lastWasScanout = false;
+     const QSize nativeSize = targetRect().size();
+     if (m_backend->renderDevice()->isSurfaceless()) {
+         return beginReadbackFrame(nativeSize);
+@@ -305,15 +306,52 @@ bool WaylandEglLayer::earlyScanoutChecks()
+ 
+ bool WaylandEglLayer::importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame)
+ {
++    // Burrow: exact damage only for consecutive buffers of the same item on this layer
++    m_scanoutDamageExact = m_lastWasScanout && m_lastScanoutItem && m_lastScanoutItem == m_scanoutCandidate;
++    m_lastScanoutItem = m_scanoutCandidate;
++    m_lastWasScanout = true;
+     setBuffer(buffer, Region::infinite());
++    qCDebug(KWIN_WAYLAND_BACKEND) << "scanout z" << zpos() << buffer->size() << "at" << targetRect() << "exact damage" << m_scanoutDamageExact;
+     return true;
+ }
+ 
++bool WaylandEglLayer::supportsShmScanout() const
++{
++    static const bool enabled = qEnvironmentVariable("BURROW_KWIN_SHM_OVERLAYS") != QStringLiteral("0");
++    return enabled && m_backend->renderDevice()->isSurfaceless();
++}
++
++void WaylandEglLayer::setScanoutDamage(const Region &deviceDamage)
++{
++    if (!m_scanoutDamageExact || !m_pendingBuffer || bufferTransform() != OutputTransform::Kind::Normal) {
++        return; // keep the full-buffer damage set by importScanoutBuffer()
++    }
++    const Rect target = targetRect();
++    const RectF source = sourceRect();
++    if (target.isEmpty() || source.isEmpty()) {
++        return;
++    }
++    // The damage is in the item view's device coordinates, i.e. relative to the target rect.
++    // Map it to the client buffer's coordinates (the viewporter scales between the two).
++    m_pendingDamage = (deviceDamage & Rect(QPoint(), target.size()))
++                          .scaledAndRoundedOut(source.width() / target.width(), source.height() / target.height())
++                          .translated(source.topLeft().toPoint());
++    qCDebug(KWIN_WAYLAND_BACKEND) << "scanout damage" << m_pendingDamage.boundingRect();
++}
++
+ FormatModifierMap WaylandEglLayer::supportedDrmFormats() const
+ {
+-    // Burrow: no linux-dmabuf on the host means no direct scanout of client buffers (yet)
+-    const auto dmabuf = m_backend->backend()->display()->linuxDmabuf();
+-    return dmabuf ? dmabuf->formats() : FormatModifierMap{};
++    if (const auto dmabuf = m_backend->backend()->display()->linuxDmabuf()) {
++        return dmabuf->formats();
++    }
++    if (supportsShmScanout()) {
++        // Burrow: the formats every wl_shm host must take
++        return FormatModifierMap{
++            {DRM_FORMAT_ARGB8888, {DRM_FORMAT_MOD_LINEAR}},
++            {DRM_FORMAT_XRGB8888, {DRM_FORMAT_MOD_LINEAR}},
++        };
++    }
++    return FormatModifierMap{};
+ }
+ 
+ void WaylandEglLayer::releaseBuffers()
+@@ -321,6 +359,8 @@ void WaylandEglLayer::releaseBuffers()
+     m_buffer.reset();
+     m_swapchain.reset();
+     m_readback.reset();
++    m_lastScanoutItem.clear();
++    m_lastWasScanout = false;
+ }
+ 
+ WaylandEglCursorLayer::WaylandEglCursorLayer(WaylandOutput *output, WaylandEglBackend *backend)
+diff --git a/src/backends/wayland/wayland_egl_backend.h b/src/backends/wayland/wayland_egl_backend.h
+index 9407447..4bfcbea 100644
+--- a/src/backends/wayland/wayland_egl_backend.h
++++ b/src/backends/wayland/wayland_egl_backend.h
+@@ -14,6 +14,7 @@
+ #include "utils/damagejournal.h"
+ #include "wayland_layer.h"
+ 
++#include <QPointer>
+ #include <memory>
+ #include <vector>
+ 
+@@ -94,10 +95,18 @@ public:
+     bool importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame) override;
+     FormatModifierMap supportedDrmFormats() const override;
+     void releaseBuffers() override;
++    bool supportsShmScanout() const override;
++    void setScanoutDamage(const Region &deviceDamage) override;
+ 
+ private:
+     std::optional<OutputLayerBeginFrameInfo> beginReadbackFrame(const QSize &nativeSize);
+ 
++    // Burrow: shm scanout. Damage can only be passed on when the previous commit of this
++    // layer was the same client's buffer; otherwise the host gets the whole buffer.
++    QPointer<SurfaceItem> m_lastScanoutItem;
++    bool m_lastWasScanout = false;
++    bool m_scanoutDamageExact = false;
++
+     DamageJournal m_damageJournal;
+     std::shared_ptr<EglSwapchain> m_swapchain;
+     std::shared_ptr<EglSwapchainSlot> m_buffer;
+diff --git a/src/backends/wayland/wayland_layer.cpp b/src/backends/wayland/wayland_layer.cpp
+index 3521803..74c1e8f 100644
+--- a/src/backends/wayland/wayland_layer.cpp
++++ b/src/backends/wayland/wayland_layer.cpp
+@@ -64,7 +64,7 @@ bool WaylandLayer::test() const
+     if (!isEnabled()) {
+         return true;
+     }
+-    if (!m_colorSurface && m_color != ColorDescription::sRGB) {
++    if (!m_colorSurface && !sameColorDescription(m_color, ColorDescription::sRGB)) {
+         return false;
+     }
+     if (offloadTransform() != OutputTransform::Kind::Normal) {
+diff --git a/src/compositor.cpp b/src/compositor.cpp
+index 28151db..1bfdb53 100644
+--- a/src/compositor.cpp
++++ b/src/compositor.cpp
+@@ -486,7 +486,7 @@ static Rect mapItemToOutputDeviceCoordinates(Item *item, RenderView *view, Logic
+ 
+ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput, BackendOutput *backendOutput, const std::shared_ptr<OutputFrame> &frame)
+ {
+-    if (!view->isVisible() || !view->layer()->scanoutDevice()) {
++    if (!view->isVisible() || (!view->layer()->scanoutDevice() && !view->layer()->supportsShmScanout())) {
+         return false;
+     }
+     const auto layer = view->layer();
+@@ -499,6 +499,22 @@ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput,
+     if (!buffer) {
+         return false;
+     }
++    // Burrow: a client's wl_shm buffer goes to a layer that can pass shm to its host as is
++    const ShmAttributes *shm = buffer->dmabufAttributes() ? nullptr : buffer->shmAttributes();
++    if (shm && layer->supportsShmScanout()) {
++        layer->setTargetRect(mapItemToOutputDeviceCoordinates(candidate, view, logicalOutput, backendOutput));
++        layer->setEnabled(true);
++        layer->setSourceRect(candidate->bufferSourceBox());
++        layer->setBufferTransform(candidate->bufferTransform());
++        layer->setOffloadTransform(candidate->bufferTransform().combine(backendOutput->transform().inverted()));
++        layer->setColor(candidate->colorDescription(), candidate->renderingIntent(), ColorPipeline::create(candidate->colorDescription(), backendOutput->layerBlendingColor(), candidate->renderingIntent(), ColorPipeline::InputType::FixedPoint));
++        return layer->earlyScanoutChecks()
++            && layer->supportedDrmFormats().containsFormat(shm->format, DRM_FORMAT_MOD_LINEAR)
++            && layer->importScanoutBuffer(buffer, FileDescriptor{}, frame);
++    }
++    if (!layer->scanoutDevice()) {
++        return false;
++    }
+     const auto attrs = buffer->dmabufAttributes();
+     if (!attrs) {
+         return false;
+@@ -989,6 +1005,9 @@ void Compositor::composite(RenderLoop *renderLoop)
+             layer.surfaceDamage |= layer.view->collectDamage();
+             layer.surfaceDamage |= layer.view->layer()->deviceRepaints();
+             layer.view->layer()->resetRepaints();
++            if (layer.view->layer()->isEnabled() && layer.directScanout) {
++                layer.view->layer()->setScanoutDamage(layer.surfaceDamage); // Burrow
++            }
+             if (layer.view->layer()->isEnabled() && !layer.directScanout) {
+                 if (!renderLayer(layer.view, logicalOutput, output, frame, layer.surfaceDamage)) {
+                     return std::unexpected(OutputError{
+diff --git a/src/core/outputlayer.cpp b/src/core/outputlayer.cpp
+index 4c6e719..a3c5fcf 100644
+--- a/src/core/outputlayer.cpp
++++ b/src/core/outputlayer.cpp
+@@ -123,6 +123,15 @@ SurfaceItem *OutputLayer::presentedDirectScanoutItem() const
+     return nullptr;
+ }
+ 
++bool OutputLayer::supportsShmScanout() const
++{
++    return false;
++}
++
++void OutputLayer::setScanoutDamage(const Region &deviceDamage)
++{
++}
++
+ void OutputLayer::setScanoutCandidate(SurfaceItem *item)
+ {
+     if (m_scanoutCandidate && item != m_scanoutCandidate) {
+diff --git a/src/core/outputlayer.h b/src/core/outputlayer.h
+index c4ecad8..c37e800 100644
+--- a/src/core/outputlayer.h
++++ b/src/core/outputlayer.h
+@@ -114,6 +114,16 @@ public:
+     virtual SurfaceItem *presentedDirectScanoutItem() const;
+ 
+     void setScanoutCandidate(SurfaceItem *item);
++    /**
++     * Burrow: whether this layer can present a client's wl_shm buffer directly (a nested
++     * backend whose host composites shm subsurfaces). Default false.
++     */
++    virtual bool supportsShmScanout() const;
++    /**
++     * Burrow: damage of the frame whose buffer was just passed to importScanoutBuffer(), in
++     * the device coordinates of the layer's view (relative to targetRect()). Default: ignored.
++     */
++    virtual void setScanoutDamage(const Region &deviceDamage);
+ 
+     DrmDevice *scanoutDevice() const;
+     virtual FormatModifierMap supportedDrmFormats() const = 0;
+diff --git a/src/scene/workspacescene.cpp b/src/scene/workspacescene.cpp
+index 2c7d7a3..c18d117 100644
+--- a/src/scene/workspacescene.cpp
++++ b/src/scene/workspacescene.cpp
+@@ -260,9 +260,14 @@ static Region mapToDevice(SceneView *view, Item *item, const RegionF &itemLocal)
+     return ret;
+ }
+ 
++// Burrow: nested on a host that takes wl_shm subsurfaces (ADR-0005), client shm buffers are
++// overlay candidates too. The host composites them; KWin neither renders nor copies them.
++static const bool s_shmOverlays = qEnvironmentVariableIntValue("BURROW_KWIN_SURFACELESS") == 1
++    && qEnvironmentVariable("BURROW_KWIN_SHM_OVERLAYS") != QStringLiteral("0");
++
+ static bool isCandidate(SurfaceItem *item, const Rect &deviceRect, bool isOpaque, SceneView *view)
+ {
+-    if (!item || !item->buffer() || !item->buffer()->dmabufAttributes()) {
++    if (!item || !item->buffer() || !(item->buffer()->dmabufAttributes() || (s_shmOverlays && item->buffer()->shmAttributes()))) {
+         return false;
+     }
+     const bool updatesQuickly = item->frameTimeEstimation().transform([](const auto t) {
+@@ -272,7 +277,7 @@ static bool isCandidate(SurfaceItem *item, const Rect &deviceRect, bool isOpaque
+         return true;
+     }
+     // fullscreen with low enough bandwidth requirements are always good to scanout
+-    const auto info = FormatInfo::get(item->buffer()->dmabufAttributes()->format);
++    const auto info = FormatInfo::get(item->buffer()->format());
+     if (!info) {
+         return false;
+     }
+@@ -343,7 +348,11 @@ static std::optional<bool> findOverlayCandidates(SceneView *view, Item *item, ss
+         SurfaceItem *surfaceItem = dynamic_cast<SurfaceItem *>(item);
+         const bool isOpaque = deviceOpaque.contains(deviceRect);
+         if (!effected.intersects(deviceRect) && isCandidate(surfaceItem, deviceRect, isOpaque, view)) {
+-            if (occupied.intersects(deviceRect) || (!corners.isEmpty() && corners.top().radius.clips(item->rect(), corners.top().box))) {
++            // Burrow: an shm overlay ignores the window's rounded-corner clip (square corners
++            // while the window is on its own layer) instead of needing an opaque underlay
++            const bool cornersClip = !corners.isEmpty() && corners.top().radius.clips(item->rect(), corners.top().box)
++                && !(s_shmOverlays && surfaceItem->buffer()->shmAttributes());
++            if (occupied.intersects(deviceRect) || cornersClip) {
+                 if (!isOpaque) {
+                     // only fully opaque items can be used as underlays
+                     return false;
+-- 
+2.43.0
+

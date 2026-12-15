@@ -3,7 +3,9 @@
 # headless host compositor that offers no linux-dmabuf, the way the app's compositor does.
 # Usage: ci/build-kwin.sh [build|test|all]   (default all). Needs docker and the bake-off
 # images (ci/bakeoff.sh build). x86_64 desktop only; the arm64 build lands with M5.
-#   test: Plasma start, native and under proot, with KWin on llvmpipe and on Zink (lavapipe).
+#   test: Plasma start (native, proot), fractional scale and a steady Konsole scroll with shm
+#         overlay layers on and off, with KWin on llvmpipe and on Zink (lavapipe). Fails if the
+#         overlays do not cut KWin's CPU at least in half on llvmpipe.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 KWIN_VER=6.8.4
@@ -32,6 +34,7 @@ build() {
 
 test_gl() {
   ctx="$out/test-ctx"; rm -rf "$ctx"; mkdir -p "$ctx"
+  res="$root/build/bakeoff/results"; mkdir -p "$res"
   cp -a "$out/stage" "$ctx/stage"; cp "$root"/tests/bakeoff/{session.sh,measure.py,scale.sh,steady.sh} "$ctx/"
   docker build -q -t burrow-kwin-test -f "$root/tests/kwin/Dockerfile.kwtest" "$ctx" >/dev/null
   run() { docker run --rm --shm-size 1g --cap-add SYS_ADMIN --cap-add SYS_NICE --cap-add SYS_PTRACE \
@@ -42,7 +45,19 @@ test_gl() {
     for mode in native proot; do
       run env KWIN_GL=$gl /opt/bake/session.sh arch $mode 3 | tee "$root/build/bakeoff/results/session-arch-$mode-gl-$gl.txt"
     done
+    # Steady scrolling Konsole with shm overlay layers (patch 0002, default) and without.
+    run env KWIN_GL=$gl /opt/bake/steady.sh arch | tee "$res/steady-arch-gl-$gl.txt"
+    run env KWIN_GL=$gl STEADY_ENV=BURROW_KWIN_SHM_OVERLAYS=0 /opt/bake/steady.sh arch \
+      | tee "$res/steady-arch-gl-$gl-nooverlay.txt"
   done
+  # Gate: on llvmpipe, overlays must at least halve KWin's CPU while scrolling (measured: 16 % -> 1.4 %).
+  python3 - "$res/steady-arch-gl-llvmpipe.txt" "$res/steady-arch-gl-llvmpipe-nooverlay.txt" <<'PY'
+import json, statistics, sys
+med = lambda p: statistics.median(json.loads(l)["kwin_cpu_pct"] for l in open(p) if l.startswith("{"))
+on, off = med(sys.argv[1]), med(sys.argv[2])
+print(f"steady KWin CPU, llvmpipe: overlays {on:.1f} %, overlays off {off:.1f} %")
+sys.exit(0 if on * 2 < off else "FAIL: shm overlay layers are not taking effect")
+PY
 }
 
 case $step in

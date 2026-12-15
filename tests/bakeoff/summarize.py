@@ -121,7 +121,14 @@ if any((res / c[1].format(m="native")).exists() for c in cols[1:]):
         p = res / name
         if not p.exists(): return "—"
         xs = [json.loads(l)[key] for l in p.read_text().splitlines() if l.startswith("{")]
-        return f"{med(xs):.0f} %" if xs else "—"
-    sfiles = ["steady-debian.txt", "steady-arch-gl-llvmpipe.txt", "steady-arch-gl-zink.txt"]
-    print("| steady scrolling Konsole: KWin CPU (% of a core, median) | " + " | ".join(steady_f(n, "kwin_cpu_pct") for n in sfiles) + " |")
-    print("| &nbsp;&nbsp;host (sway, pixman) CPU | " + " | ".join(steady_f(n, "host_cpu_pct") for n in sfiles) + " |")
+        return f"{med(xs):.1f} %" if xs else "—"
+    # Patched-KWin runs use shm overlay layers by default (patch 0002); "-nooverlay" sets
+    # BURROW_KWIN_SHM_OVERLAYS=0, "-s1.5" runs the host output at scale 1.5.
+    for suffix, label in (("", "steady scrolling Konsole: KWin CPU (% of a core, median)"),
+                          ("-nooverlay", "&nbsp;&nbsp;same, overlays off (KWin composites + reads back)"),
+                          ("-s1.5", "&nbsp;&nbsp;same, scale 1.5")):
+        sfiles = [f"steady-debian{suffix}.txt", f"steady-arch-gl-llvmpipe{suffix}.txt", f"steady-arch-gl-zink{suffix}.txt"]
+        for key, what in (("kwin_cpu_pct", label), ("host_cpu_pct", "&nbsp;&nbsp;&nbsp;&nbsp;host (sway, pixman) CPU")):
+            row = [steady_f(n, key) for n in sfiles]
+            if any(v != "—" for v in row):
+                print(f"| {what} | " + " | ".join(row) + " |")

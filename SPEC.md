@@ -369,8 +369,12 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
     - Formats: `ARGB8888` and `XRGB8888`, matching `AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM` / `R8G8B8X8` with a swizzle.
     - If the swizzle is needed, use a cheap NEON BGRA→RGBA pass or ask clients for ABGR8888 first; the KWin readback path (ADR-0005) writes either without a swizzle, and we prefer `ABGR8888` to avoid swizzling.
   - `zwp_linux_dmabuf_v1` (v4 with feedback): **only** in Tiers G1 and G2 (§6.7).
+- **Subsurfaces = overlay layers (ADR-0005 Stage A.2).** KWin's nested backend puts each output layer on a `wl_subsurface` of its toplevel: the primary layer, the cursor, and, with the Burrow patch, **client wl_shm buffers of fast-updating windows** (≥ 20 fps, or fullscreen and opaque).
+  - The host MUST map each such subsurface to its **own child `ASurfaceControl`** with its own damage-copy AHB swapchain, position, crop (`wp_viewporter` source) and z-order. Each subsurface is copied only where it is damaged and composited by the **hardware composer**, never by a host GPU pass.
+  - Subsurfaces are created, moved and destroyed as windows start and stop updating, so this MUST be cheap: no reallocation while the buffer size is unchanged.
+  - Damage arrives in buffer coordinates and MUST be honoured per subsurface. KWin sends exact client damage while the same window stays on a layer.
 - **Presenter (`ASurfaceControl`)**
-  - Create a child `ASurfaceControl` from the `SurfaceView`'s `ANativeWindow` (`ASurfaceControl_createFromWindow`). Layers: `content` (KWin output) and `cursor` (when a hardware or relative pointer is active).
+  - Create a child `ASurfaceControl` from the `SurfaceView`'s `ANativeWindow` (`ASurfaceControl_createFromWindow`). Layers: `content` (KWin output), one per overlay subsurface (see above), and `cursor` (when a hardware or relative pointer is active).
   - Each frame sends one `ASurfaceTransaction` with `setBuffer` (acquire fence), `setDamageRegion`, `setBufferTransform` (rotation), `setFrameTimeline` (vsync id from `AChoreographer_postVsyncCallback`), and `setFrameRate` matching the client's cadence (60, 90 or 120 Hz, with `ANATIVEWINDOW_CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS`).
   - `setOnComplete` and `setOnCommit` drive `wl_buffer.release`, `wp_presentation_feedback.presented` (with real present timestamps) and `wl_surface.frame` callbacks.
   - Fallback if `ASurfaceControl` is unavailable or fails: an EGL/GLES 3 path drawing a textured quad into the `ANativeWindow`. It MUST exist for debugging (`debug.burrow.presenter=gles`).
@@ -378,19 +382,20 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
   - Frame callbacks are throttled to Choreographer vsync. While the Activity is hidden, **no frame callbacks are sent** (KWin and its clients idle), except one every 1 s if "keep animating in background" is on.
   - The compositor thread uses ADPF: create an `APerformanceHint` session for the compositor and copy threads, with a target duration equal to the vsync period, and report actual work through `APerformanceHint_reportActualWorkDuration2`. Use `AThermal_getThermalHeadroom` to step down to 60 Hz under thermal pressure.
 - **Threading:** one compositor event-loop thread (Wayland dispatch, protocol state); one presenter thread (copies and transactions); input arrives from JNI into a lock-free SPSC ring that the compositor thread drains.
-- **Memory:** at most 3 output-sized AHBs in Tier S. Pools are unmapped on client disconnect. The host process (excluding guest) SHOULD use < 120 MB at 2560×1600.
+- **Memory:** at most 3 output-sized AHBs in Tier S, plus at most 3 AHBs per active overlay subsurface, sized to its buffer. Pools are unmapped on client disconnect. The host process (excluding guest) SHOULD use < 120 MB at 2560×1600.
 
 ### 6.7 Graphics tiers
 
 | Tier | KWin compositing | Client rendering | Host import | Applies to |
 |---|---|---|---|---|
-| **S: Software** (baseline, MUST work everywhere) | KWin OpenGL on llvmpipe, surfaceless EGL, damage-only readback to wl_shm (Burrow KWin patch, ADR-0005) | llvmpipe GL / lavapipe Vulkan (`LP_NUM_THREADS` = big+mid cores); Qt Quick backend chosen per benchmark (`software` vs llvmpipe GL) | shm damage-copy into AHB | proot on all GPUs; AVF without virtio-gpu |
+| **S: Software** (baseline, MUST work everywhere) | KWin OpenGL on llvmpipe, surfaceless EGL, damage-only readback to wl_shm; fast-updating windows bypass it on shm overlay layers (Burrow KWin patch, ADR-0005) | llvmpipe GL / lavapipe Vulkan (`LP_NUM_THREADS` = big+mid cores); Qt Quick backend chosen per benchmark (`software` vs llvmpipe GL) | shm damage-copy into one AHB per layer, composited by HWC | proot on all GPUs; AVF without virtio-gpu |
 | **G1: Accelerated compositing** | KWin OpenGL on Zink (Turnip on Adreno; Venus elsewhere), surfaceless EGL, damage-only readback to wl_shm (ADR-0005 Stage A) | **Adreno:** Turnip (KGSL) + Zink. **Others:** Venus over `vtest` to a host-side `virglrenderer` running on Android Vulkan. Frames are read back into shm. | shm | proot, when it measurably beats S **[SPIKE-7]** |
 | **G2: Zero-copy GPU** | KWin OpenGL (EGL on Zink/Turnip, or on virtio-gpu in AVF) | GPU, with dmabuf between clients and KWin | **AHB-backed dmabufs** imported zero-copy, or virtio-gpu blob resources | AVF with virtio-gpu; proot + Adreno only via a patched KWin path **[SPIKE-8]** |
 
 Notes:
 - **KWin needs a patch under proot (ADR-0005).** KWin's nested `wayland` backend only enables OpenGL when the host advertises `linux-dmabuf` and KWin has a DRM render device or `/dev/udmabuf`. Android apps have neither. KWin ≤ 6.7 then fell back to QPainter, but **KWin 6.8 removed QPainter compositing** and quits instead (bake-off, [report](docs/spikes/BAKEOFF-base-image.md)). Burrow therefore carries a KWin patch (`patches/kwin/`, `BURROW_KWIN_SURFACELESS=1`):
   - **Stage A (Tiers S and G1):** a `RenderDevice` on `EGL_PLATFORM_SURFACELESS_MESA`, so the Mesa driver is chosen by env. KWin renders each layer into one persistent texture (buffer age 1), and each wl_shm buffer receives a `glReadPixels` of only the region it missed. The cursor is a separate layer.
+  - **Stage A.2 (Tiers S and G1, on by default):** windows that update fast (KWin's own rule: ≥ 20 fps, or fullscreen and opaque) skip KWin's compositor. Their client wl_shm buffer goes straight onto a host subsurface (§6.6), with the client's damage. While a window is on a layer it has square corners. Opt out with `BURROW_KWIN_SHM_OVERLAYS=0`.
   - **Stage B (G2, M5):** the layer buffers become host-allocated AHBs passed over `burrow_hwbuffer_v1` and imported as EGLImages on Zink/Turnip. The host presents them directly. This removes the readback.
 - **Per-device priorities:**
   - **Galaxy Tab S9 (Adreno 740):** G2 is the target and the default once it works (M5). Turnip supports a7xx with the KGSL kernel interface, which apps may open.
@@ -824,7 +829,7 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 | Global | Version | Tier | Notes |
 |---|---|---|---|
 | `wl_compositor` | 6 | all | |
-| `wl_subcompositor` | 1 | all | |
+| `wl_subcompositor` | 1 | all | KWin's overlay layers (§6.6) |
 | `wl_shm` | 2 | all | ARGB8888, XRGB8888, ABGR8888, XBGR8888 |
 | `wl_output` | 4 | all | name and description; one output |
 | `zxdg_output_manager_v1` | 3 | all | |
