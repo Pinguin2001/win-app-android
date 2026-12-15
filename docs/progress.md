@@ -5,9 +5,9 @@ Status legend: ☐ not started · ◐ in progress · ☑ done (evidence linked) 
 ## M0: Feasibility spikes
 | Spike | Status | Report | Decision |
 |---|---|---|---|
-| SPIKE-1 proot exec at current targetSdk | ☐ | | |
-| SPIKE-2 seccomp syscall gaps | ☐ | | |
-| SPIKE-3 AVF custom VM from third-party app | ☐ | | |
+| SPIKE-1 proot exec at current targetSdk | ☐ | | Uncertain; see fallback chain in SPEC §12 |
+| SPIKE-2 seccomp syscall gaps | ☐ | | Catch-all SIGSYS handler is mandatory (SPEC §6.3.1); spike fills the policy table |
+| SPIKE-3 AVF custom VM from third-party app | ◐ | | Feasible on Android 16+ via `pm grant` (prior art from product owner, ADR-0001); confirm API surface on device |
 | SPIKE-4 AVF virtio-gpu for custom VMs | ☐ | | |
 | SPIKE-5 16 KB page size | ☐ | | |
 | SPIKE-6 nested KWin resize/scale | ☐ | | |

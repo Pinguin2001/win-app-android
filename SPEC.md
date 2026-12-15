@@ -17,7 +17,7 @@ It has two interchangeable **runtime backends**:
 
 | Backend | How Linux runs | Availability | Speed |
 |---|---|---|---|
-| **AVF** | A real Linux kernel in a protected-KVM microVM, through the Android Virtualization Framework (the technology behind Android's built-in "Linux Terminal") | Devices with pKVM/AVF and the needed permissions **[SPIKE-3]** | Native syscalls. The only path where KWin can get a real DRM device (virtio-gpu) |
+| **AVF** | A real Linux kernel in a protected-KVM microVM, through the Android Virtualization Framework (the technology behind Android's built-in "Linux Terminal") | **Android 16+**, arm64 devices that support custom AVF VMs, after a one-time `adb pm grant` (prior art confirms this works) | Native syscalls. The only path where KWin can get a real DRM device (virtio-gpu) |
 | **proot** | Debian userland run directly as app processes, with paths and `execve` translated by `proot` (ptrace + seccomp) | Any arm64 Android 15+ device | Native CPU code. Syscall-heavy work is slower |
 
 Both backends render through one **Burrow host compositor**: a small Wayland compositor inside the app that draws straight to the Android display using `ASurfaceControl` and `AHardwareBuffer`. **KWin runs nested** as its only client and does all window management. The result is a real, unmodified Plasma session (Desktop or Mobile shell, chosen by form factor) with touch, mouse, keyboard, IME, clipboard and audio wired into Android.
@@ -66,7 +66,7 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
 
 | Item | Requirement |
 |---|---|
-| `minSdk` | **35** (Android 15) |
+| `minSdk` | **35** (Android 15). The proot backend runs on 35+. The **AVF backend requires API 36 (Android 16)+** and is hidden below that (ADR-0001). |
 | `targetSdk` / `compileSdk` | The latest stable API level when implementation starts (≥ 36). Pin it in `libs.versions.toml`. |
 | ABI | `arm64-v8a` only. An `x86_64` build of host-side Rust crates exists **only** for CI and tests, never shipped. |
 | Page size | MUST work on **4 KB and 16 KB** page-size kernels. Every host `.so` and executable is linked with `-Wl,-z,max-page-size=16384`. Use NDK r28+, whose defaults already do this. Guest binaries: see [SPIKE-5]. |
@@ -127,7 +127,12 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
   3. Download and verify the image (§6.5), with progress, pause, resume and resume-after-kill.
   4. Optional permissions: notifications, microphone, all-files access (for `/sdcard` sharing).
   5. Optional "power user" steps, each with a copyable `adb` command:
-     - granting AVF permissions;
+     - granting AVF permissions (Android 16+ only). Show these with the real application ID, plus a *Re-check* button that re-runs the AVF probe:
+       ```
+       adb devices
+       adb shell pm grant dev.burrow.desktop android.permission.MANAGE_VIRTUAL_MACHINE
+       adb shell pm grant dev.burrow.desktop android.permission.USE_CUSTOM_VIRTUAL_MACHINE
+       ```
      - disabling the phantom-process limit (Developer options → "Disable child process restrictions", or `adb shell settings put global settings_enable_monitor_phantom_procs false`).
 - **Settings**: scale factor; input mode default; graphics tier override; whether a hidden session freezes (and after how long); audio latency mode; `/sdcard` bind on or off; shell mode; a "Reset Plasma config" action; an "Export / import home" action (tar.zst through the Storage Access Framework).
 - **Logs screen**: streams the ring-buffered logs from host native code, the runtime and the guest session (stdout/stderr of `startplasma`), each filterable, with a *Share logs* button.
@@ -155,11 +160,11 @@ interface RunningSession {
 #### 6.2.1 Capability probe
 The probe runs at first start and on every app update. It produces a `CapabilityReport` (JSON schema in Appendix C) containing:
 - Kernel page size (`sysconf(_SC_PAGESIZE)`), kernel version, SoC and GPU vendor/renderer (from a throwaway EGL context), Vulkan version and extensions, and whether `/dev/kgsl-3d0` can be opened (Adreno).
-- AVF:
+- AVF (skipped entirely when `Build.VERSION.SDK_INT < 36`):
   - `VirtualMachineManager` present;
   - capabilities (protected or non-protected VMs);
   - whether `MANAGE_VIRTUAL_MACHINE` and `USE_CUSTOM_VIRTUAL_MACHINE` are granted;
-  - whether a custom Linux image can be booted **[SPIKE-3]**.
+  - whether a custom Linux image can be booted: a test boot of the VM image to a vsock `Hello` within 20 s **[SPIKE-3]**.
 - RAM, free storage, CPU topology (big/little core counts, from `/sys/devices/system/cpu/*/cpu_capacity` when readable).
 - The **selected backend** and **graphics tier**, each with a human-readable reason.
 
@@ -191,16 +196,51 @@ Selection rule: use AVF if it is fully available and passed a test boot, otherwi
   - Android 12+ may kill "phantom" child processes once there are more than 32 across all apps. Plasma needs about 25 to 40 processes.
   - The app MUST detect SIGKILLs of guest processes that it did not cause while in the foreground, then show the fix-it card from §6.1.
   - It MUST also keep the process count low by default: Baloo, KDE Connect, Discover notifier, kwalletd autostart and DrKonqi are disabled in the image.
-- **Syscall gaps.** The Android app seccomp filter traps some syscalls with SIGSYS. proot MUST translate these to `-ENOSYS` (or emulate them) so glibc falls back cleanly. **[SPIKE-2]** lists the syscalls a Plasma session needs and patches proot where required.
+- **Syscall gaps.** The Android app seccomp filter traps some syscalls with SIGSYS. proot MUST catch every one of them. See §6.3.1.
 - **No systemd.** The image ships `startkderc` with `[General] systemdBoot=false`. `session-start` launches `dbus-daemon --session`, PipeWire and WirePlumber, `burrow-agent`, then `startplasma-wayland` (or `startplasmamobile`). Sessions are wrapped with `dbus-run-session`.
 - **DNS.** The host writes `/etc/resolv.conf` from `ConnectivityManager.getLinkProperties(activeNetwork).dnsServers` at session start and on every `NetworkCallback` change. `/etc/hosts` is static.
 - **Networking** otherwise "just works": guest sockets are app sockets and need the `INTERNET` permission.
 
+#### 6.3.1 Catching seccomp-blocked syscalls (SIGSYS)
+
+Zygote installs a seccomp filter in every app process, and guest processes inherit it. Syscalls outside Android's app allowlist get `SECCOMP_RET_TRAP`, which delivers **SIGSYS** and by default kills the process.
+
+When filters stack, the highest-precedence action wins, and TRAP beats proot's own `SECCOMP_RET_TRACE`. So proot cannot rely on its seccomp acceleration to see these syscalls. It MUST handle them at the **signal-delivery-stop**, before the guest ever sees the signal.
+
+**Mechanism** (a patch to `third_party/proot`, in `patches/` with tests):
+1. On a ptrace signal-delivery-stop for `SIGSYS`, call `PTRACE_GETSIGINFO`. If `si_code != SYS_SECCOMP`, pass the signal through unchanged.
+2. Read `si_syscall`, `si_arch` and `si_call_addr`. Look up the syscall number in the **policy table** (below).
+3. Apply the policy. Write the result into the return register (`x0`) through `PTRACE_SETREGSET`/`NT_PRSTATUS`, so execution resumes *after* the `svc` instruction. Resume the tracee with signal 0, which **suppresses SIGSYS**.
+4. Log the first occurrence of each `(syscall, executable)` pair to the session log as `sigsys: <name>(<nr>) in <exe> → <policy>`. Logging is always on in debug builds, and on in release builds when `BURROW_SIGSYS_LOG=1`.
+5. Unknown syscalls (not in the table) default to **`-ENOSYS`**. Never kill the process, never pass SIGSYS through.
+
+The handler MUST work whether or not proot's seccomp acceleration is active, and on every thread (`PTRACE_O_TRACECLONE` is already set by proot).
+
+**Policy table** (`third_party/proot/burrow/sigsys_policy.h`, generated by `ci/gen-sigsys-policy.py`):
+- **Source of truth for "what can trap":** bionic's `SECCOMP_ALLOWLIST_APP.TXT`, `SECCOMP_ALLOWLIST_COMMON.TXT` and `SECCOMP_BLOCKLIST_APP.TXT`, for every API level from 35 up to the latest. The generator diffs them against the aarch64 syscall table, and CI fails when a new Android release adds a blocked syscall that has no policy entry.
+- **Policies:**
+  - `ENOSYS`: the default; glibc and most libraries then fall back. Candidates: `clone3` (glibc falls back to `clone`), `io_uring_*`, `landlock_*`, `memfd_secret`, `pidfd_getfd`.
+  - `EPERM`: for privileged operations where the caller expects a permission error. Candidates: `mount`, `umount2`, `pivot_root`, `setns`, `unshare` (user/mount namespaces), `keyctl`, `add_key`, `request_key`.
+  - `EMULATE(fn)`: re-implement with allowed syscalls, through proot's syscall-replacement machinery. Candidates: `faccessat2` → `faccessat` (+ flags handled in proot), and any others SPIKE-2 finds on hot paths.
+  - `FAKE_OK`: return 0 for harmless no-ops (e.g. some `sched_setattr`/`ioprio_set` calls). This MUST be justified in a comment per entry.
+- The candidate lists above are starting points. The generated table plus SPIKE-2's on-device log decide the real entries.
+
+**Consequences to document for users:** Flatpak, bubblewrap, Snap, Docker/Podman and anything else needing namespaces or `mount` will not work under proot, because those syscalls are blocked. They do work under AVF.
+
+**Tests:**
+- `sigsys-probe`, a guest test binary in the test rootfs, calls every syscall in the blocklist for the device's API level. It asserts that each call returns the policy's errno or emulated result, and that the process survives. It runs in the instrumented test (§10.3) and prints a table.
+- A unit test of the generator checks the table covers every syscall in the bionic lists.
+- The devhost CI cannot reproduce Android's filter directly. `ci/sigsys-sim.sh` installs an equivalent seccomp TRAP filter, built from the same bionic lists, in a wrapper process on x86_64/aarch64 Linux and runs `sigsys-probe` under proot there. The handler logic is therefore tested in CI too.
+
 ### 6.4 AVF backend **[SPIKE-3, SPIKE-4]**
 
 - Use `android.system.virtualmachine` (`VirtualMachineManager`, `VirtualMachineConfig`, `VirtualMachine`) to boot a **non-protected** VM with a custom Linux kernel, initrd and disk images. This is the same mechanism the AOSP "Linux Terminal" app uses.
-  - Access to the custom-image configuration and the permissions it needs (`MANAGE_VIRTUAL_MACHINE`, `USE_CUSTOM_VIRTUAL_MACHINE`) is expected to need a one-time `adb shell pm grant`. This MUST be verified, including whether hidden-API restrictions block the configuration builder.
-  - **If the spike fails on retail builds, AVF stays an "experimental" backend that is only enabled when the probe succeeds. proot remains the default, and no other milestone is blocked.**
+  - **Requirements (confirmed by prior art from the product owner):**
+    - Android 16 or later;
+    - an arm64 device that supports custom AVF VMs;
+    - `MANAGE_VIRTUAL_MACHINE` and `USE_CUSTOM_VIRTUAL_MACHINE` granted once with `adb shell pm grant`. These permissions are not grantable at runtime, so the onboarding flow in §6.1 shows the commands.
+  - SPIKE-3 still has to confirm on a device which API surface we use for the custom-image configuration (public vs. `@SystemApi`/hidden builder methods, and any hidden-API exemption needed). Record the exact calls in the spike report.
+  - **If the spike fails on a given device or build, AVF stays an "experimental" backend that is only enabled when the probe succeeds. proot remains the default, and no other milestone is blocked.**
 - **Guest image**
   - `vmlinux`: Debian arm64 kernel, or a custom minimal config with virtio-blk/-vsock/-gpu/-fs/-net and `CONFIG_DRM_VIRTIO_GPU`.
   - `initrd`.
@@ -493,15 +533,16 @@ Each milestone ends with its acceptance criteria met **and evidence recorded** i
 
 ### M0: Feasibility spikes
 Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO, NO-GO or a modified plan. Spikes that need a device produce **ready-to-run test APKs and step-by-step instructions** for the human, plus any part that can be checked on desktop Linux.
-**Acceptance:** all spike reports exist. SPIKE-1, 2, 5 and 6 are GO or have a documented workaround (they gate M1–M3). AVF and G2 spikes MAY stay open.
+**Acceptance:** all spike reports exist. SPIKE-1, 2, 5 and 6 are GO or have a documented workaround (they gate M1–M3). The SIGSYS handler (§6.3.1) passes `ci/sigsys-sim.sh`. AVF and G2 spikes MAY stay open.
 
 ### M1: App skeleton, image pipeline, proot "hello"
 - Gradle project, the three modules, Compose UI (onboarding, home, logs), `SessionService`, capability probe and report.
 - Rust workspace scaffold; `libburrow_host.so` loads through JNI; CI workflows 1 and 2.
 - `rootfs/build-test.sh` plus `rootfs/build.sh` (trixie base with no Plasma yet); manifest signing; downloader with resume and verification; extractor.
+- proot submodule plus the SIGSYS handler patch and generated policy table (§6.3.1); `sigsys-probe` in the test rootfs.
 - `ProotRuntime` launches `/bin/bash -lc 'uname -a; cat /etc/os-release'` and streams the output to the Logs screen.
 
-**Acceptance:** unit tests pass; the instrumented test runs `uname` through proot on an emulator or device; ELF alignment check passes; APK ≤ 30 MB.
+**Acceptance:** unit tests pass; `ci/sigsys-sim.sh` passes; the instrumented test runs `uname` and `sigsys-probe` through proot on an emulator or device, and no process dies of SIGSYS; ELF alignment check passes; APK ≤ 30 MB.
 
 ### M2: Host compositor MVP
 - Compositor core, `wl_shm` path, Smithay xdg-shell, `wl_seat` with keyboard (hardware), pointer (absolute) and touch (direct).
@@ -536,10 +577,10 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 
 **Acceptance:** on each reference device, the selected tier matches or beats Tier S on the benchmark (otherwise S is selected automatically). `glmark2-es2-wayland` runs on G1 devices with results recorded.
 
-### M7: AVF backend (if SPIKE-3 is GO)
+### M7: AVF backend (Android 16+, if SPIKE-3 is GO)
 - VM image build, `AvfRuntime`, vsock control channel and audio, waypipe display fallback, slirp networking, virtio-gpu G2 if SPIKE-4 is GO.
 
-**Acceptance:** on a Pixel 8/9 with permissions granted through adb, Plasma boots in the VM within budget; network, audio, clipboard and IME work. Auto-selection prefers AVF when healthy and falls back to proot on a failed test boot.
+**Acceptance:** on an Android 16+ device that supports custom AVF VMs (e.g. Pixel 8/9 or a supported tablet), with permissions granted through adb, Plasma boots in the VM within budget; network, audio, clipboard and IME work. Auto-selection prefers AVF when healthy and falls back to proot on a failed test boot.
 
 ### M8: Display, convergence and power
 - External-display move with phone-as-touchpad, desktop-windowing resize, fractional scale UI, refresh-rate policy, freeze/thaw, battery-saver integration, UPower bridge, notification mirroring.
@@ -557,9 +598,9 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 
 | ID | Question | Why it matters | Method | Fallback if NO-GO |
 |---|---|---|---|---|
-| **SPIKE-1** | At our `targetSdk` on Android 15/16+, can proot from `nativeLibraryDir`, using `PROOT_LOADER`, run glibc binaries extracted in `filesDir` (mmap-exec of `app_data_file`)? | Core of the proot backend | Test APK runs `libproot.so … /bin/true` on the test rootfs; check logcat for SELinux denials | Lower `targetSdk` for a sideload-only flavor (documented trade-off) or AVF-only |
-| **SPIKE-2** | Which syscalls does a Plasma session hit that the Android app seccomp filter traps? | SIGSYS kills | Run the session under proot with verbose syscall logging on the device; diff against the filter | Patch proot to emulate or ENOSYS each one |
-| **SPIKE-3** | Can a third-party app boot a custom Linux VM through AVF on retail Android 15/16+ (APIs, hidden-API policy, `pm grant`)? | The whole AVF backend | Test APK on a Pixel 8/9 | AVF becomes experimental or off; proot remains the default |
+| **SPIKE-1** | At our `targetSdk` on Android 15/16+, can proot from `nativeLibraryDir`, using `PROOT_LOADER`, run glibc binaries extracted in `filesDir` (mmap-exec of `app_data_file`)? Status: uncertain. | Core of the proot backend | Test APK runs `libproot.so … /bin/true`, then `bash`, `python3`, a `dlopen`-heavy Qt app on the test rootfs; check logcat for `avc: denied` | Lowering `targetSdk` is **not** possible (it must be ≥ `minSdk` 35). Try in order: (1) loader maps the ELF from a read-only copy (`chmod 0500`, as Android 14+ requires for dynamically loaded code); (2) memfd-backed loading, where the loader copies each ELF into a `memfd` and maps it; (3) if all fail, proot is unsupported and Burrow becomes AVF-only (Android 16+), with an ADR |
+| **SPIKE-2** | Which syscalls does a Plasma session hit that the Android app seccomp filter traps, and which of them need *emulation* rather than `-ENOSYS`? | The catch-all handler is required anyway (§6.3.1). This spike fills its policy table | Run `sigsys-probe` and a full Plasma session with `BURROW_SIGSYS_LOG=1` on the device; collect the first-occurrence log | Add emulations to the policy table one by one |
+| **SPIKE-3** | Feasibility is **confirmed by prior art** (a third-party app boots custom AVF VMs on Android 16+ after `pm grant`). Still open: the exact API surface and configuration for a Linux kernel+initrd+disk VM, and which devices advertise support | The whole AVF backend | Test APK on an Android 16+ Pixel 8/9 or tablet: boot to a vsock `Hello` | AVF off on that device; proot remains the default |
 | **SPIKE-4** | Does AVF expose virtio-gpu or display (cross-domain or gfxstream) to custom VMs? | G2 under AVF | Same APK with a GPU config | waypipe + Tier S inside the VM |
 | **SPIKE-5** | Do Debian arm64 binaries (and Burrow-built ones) load on 16 KB-page kernels under proot? | Pixel 16 KB mode and future devices | Boot a Pixel 8+ with 16 KB pages (developer option); run the test rootfs plus a Plasma start; scan the image with `readelf` for `p_align < 0x4000` | Rebuild the offending packages with `-z max-page-size=65536` in the Burrow repo |
 | **SPIKE-6** | Does nested `kwin_wayland` follow host `xdg_toplevel` configure sizes (rotation, resize) and honor fractional scale? | Rotation and resize UX | devhost: resize the headless output and check KWin's output geometry over D-Bus | Restart KWin's output via `kscreen-doctor` from the agent, or patch KWin |
