@@ -44,14 +44,17 @@ PY
   mkdir -p "$cache/proot-tmp" "$files/home" "$files/run/shm" "$files/tmp"
   "$rt" proot-cmd "$b/spec.json" > "$b/cmd.json"
   local log="$b/$name-$strategy-$ident.log" rc=0
-  # Same as ProcessBuilder in ProotRuntime: a cleared environment plus the HostCommand's.
+  # Same as ProcessBuilder in ProotRuntime: a cleared environment plus the HostCommand's, and the
+# signal mask an Android app process hands to its children.
   python3 - "$b/cmd.json" > "$log" 2>&1 <<'PY' || rc=$?
-import json, subprocess, sys
+import json, signal, subprocess, sys
 c = json.load(open(sys.argv[1]))
 argv = c["argv"]
 i = argv.index("/usr/bin/env")  # first guest process: install the filter, then exec env -i ...
 argv = argv[:i] + ["/opt/burrow-tests/sigsys-sim"] + argv[i:]
-r = subprocess.run(argv, env=c["env"], stderr=subprocess.STDOUT, timeout=600)
+# ART blocks these in every app thread and ProcessBuilder children inherit the mask.
+art = lambda: signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGPIPE, signal.SIGQUIT, signal.SIGUSR1})
+r = subprocess.run(argv, env=c["env"], stderr=subprocess.STDOUT, timeout=600, preexec_fn=art)
 sys.exit(r.returncode)
 PY
   local verdict=PASS

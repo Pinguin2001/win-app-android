@@ -56,12 +56,14 @@ Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.de
 - [x] Manifest signing (`--sign KEY`, password from `BURROW_MINISIGN_PASSWORD`); checked with a throwaway password-protected key (`minisign -V` OK). The release key is the user's (steps below); until `rootfs/minisign.pub` exists, builds have downloads switched off and tests use `rust/burrow-runtime/testdata/test.pub`.
 - [x] Downloader (`Downloader.kt`: `.part` + ETag, `Range`/`If-Range`, 200/206/416, size bound, backoff 1–8 s, no retry on 4xx except 408/429) and `ImageUpdater` (signed manifest → `minAppVersion` → download → SHA-256 → install); `ImageDownloadWorker` (WorkManager, dataSync foreground, pause/resume, unique work). Tests: `DownloaderTest` (7: resume, ETag change restarts, 416, size bound, retries), `ImageUpdaterTest` (4: install, bad signature, hash mismatch deletes the file, too-old app). Kotlin total 25/25.
 - [x] Extractor keeps the sticky bit on directories and drops setuid/setgid (`extracts_files_links_and_modes`).
+- [x] **Tab S9 run 1** ([evidence](spikes/evidence/m1/tab-s9-run1.txt)): image install 67 ms; Strategy A works; `hello` OK (kernel 5.15.197-android13, Debian forky); all 110 blocked syscalls handled, no SIGSYS death; `EINTR`/`SA_RESTART` OK. On-device T0 `burrow-bench` p50: stat 129 µs, open+close 87 µs, readlink 130 µs, exec 5.6 ms. Failures: **signal race 200/200 held back** → root cause the ART signal mask inherited by proot, fixed with `patches/proot/0004` (SPIKE-2 finding 6); **Strategy B exits 182** (loader `FATAL`), cause open; probes now rerun a failing strategy with `PROOT_VERBOSE=4` (`exec-probe-trace`, diagnostic, not counted).
+- [x] `ci/arm64-vm.sh`: QEMU arm64 VM (Debian kernels 7.3.8 and 5.15.15, the Tab S9's series) running `sigsys-probe` under a static arm64 proot started with the ART signal mask: both PASS (110/110 handled, `SigBlk=0`, EINTR, SA_RESTART, race 0/200; [evidence](spikes/evidence/m1/arm64-vm.txt)). Debian's 16 KB-page kernel does not boot under QEMU TCG here, so 16 KB pages still need a device (SPIKE-5).
 - [x] CI: `.github/workflows/rust.yml`, `android.yml` (lint, unit tests, debug/androidTest/release, ELF 16 KB check of every APK, release APK ≤ 30 MB via `ci/check-apk-size.sh`), `rootfs.yml` (manual or `image-*` tag: build, sign from secrets, verify against `rootfs/minisign.pub`, guest ELF scan, upload to the rolling `images` pre-release). Toolchain pinned in `rust/rust-toolchain.toml` (1.97.0). Not run on GitHub yet (first push of the workflows); actions are pinned by major tag, not SHA.
 
 **Acceptance (SPEC §11)**
 - [ ] Unit tests and `ci/sigsys-sim.sh` pass. Local: Rust 15/15, Kotlin 25/25, lint clean, `ci/sigsys-sim.sh` PASS; first CI run pending.
 - [ ] Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (both strategies) through proot; no process dies of SIGSYS. ⧗ device check below; desktop simulation PASS.
-- [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 2.9 MB).
+- [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 3.1 MB).
 
 ## M2–M11
 See SPEC §11. Add each milestone's acceptance criteria here as checklist items when the milestone starts.
@@ -78,15 +80,16 @@ Build (or use the APKs sent in chat): `native/build-app-natives.sh && (cd androi
    ```
 2. **Manual run.** Open Burrow. In onboarding: check that the report shows the device, GPU and page size; *Install test image*; allow notifications; *Finish*. On Home:
    - *Run hello*: a notification appears while it runs; Logs shows `Linux localhost … aarch64` and `PRETTY_NAME="Debian GNU/Linux forky/sid"`; Home shows `hello: ok`.
-   - *Run probes*: expected `7/7 passed` (or 6/7 if Strategy A fails on this device, which is allowed; the selected strategy must pass). Report → *Exec strategy* shows A or B.
+   - *Run probes*: expected `6/6 passed`. Run 1 on the Tab S9 gave 3/6 (signal race, fixed since; Strategy B, under investigation). A failing exec strategy adds an `exec-probe-trace` entry (TRACE, not counted). The two `sigsys-probe` runs should now take about 10–15 s each (55 s in run 1) and print `signal state at start: SigBlk=0000000000000000`. Report → *Exec strategy* shows A or B.
    - `adb pull /sdcard/Android/data/dev.burrow.desktop/files/m1-probes.json` and attach it.
 3. **Instrumented test (the acceptance run):**
    ```
    adb shell am instrument -w -e class dev.burrow.desktop.ProotOnDeviceTest dev.burrow.desktop.test/androidx.test.runner.AndroidJUnitRunner
    ```
    Expected: `OK (1 test)`. Details: `adb logcat -d -s BurrowM1` and `adb pull /sdcard/Android/data/dev.burrow.desktop/files/m1-instrumented.json`.
-4. **What to report:** both JSON files, the Report tab's *Copy JSON*, and any `burrow-sigsys:` lines from Logs (syscalls trapped on this device). Note the exec strategy each device picks (this also closes SPIKE-1).
-5. DeX (Tab S9): with DeX on, open Burrow in a window, resize it, toggle DeX: the app must not restart and a running probe must continue.
+4. **Strategy B evidence:** right after *Run probes*, `adb logcat -d | grep -E "avc: denied|burrow"` (SELinux denials around the failing loader) and the `exec-probe-trace` entry of `m1-probes.json` (proot's trace of the failing exec).
+5. **What to report:** both JSON files, the Report tab's *Copy JSON*, and any `burrow-sigsys:` lines from Logs (syscalls trapped on this device). Note the exec strategy each device picks (this also closes SPIKE-1).
+6. DeX (Tab S9): with DeX on, open Burrow in a window, resize it, toggle DeX: the app must not restart and a running probe must continue.
 
 ### Image signing key (one-time, by the repository owner; never commit the secret key)
 1. On your own machine: `minisign -G -p minisign.pub -s burrow-images.key` (choose a password; keep the `.key` file and its password offline/backed up).

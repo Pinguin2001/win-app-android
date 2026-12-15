@@ -13,6 +13,8 @@ data class ProbeRun(
     val millis: Long,
     val pass: Boolean,
     val output: String,
+    /** Evidence collected after a failure; not part of the pass count. */
+    val diagnostic: Boolean = false,
 )
 
 /**
@@ -29,7 +31,11 @@ class ProbeSuite(private val runtime: ProotRuntime) {
     suspend fun runAll(selected: ExecStrategy): List<ProbeRun> = buildList {
         add(hello(selected))
         for (s in ExecStrategy.entries) {
-            add(run("exec-probe", listOf("$TESTS/exec-probe"), s) { it.ok })
+            val r = run("exec-probe", listOf("$TESTS/exec-probe"), s) { it.ok }
+            add(r)
+            // A failing strategy usually dies in proot's loader (exit 182) without a word:
+            // rerun it with proot's trace so the report shows the syscall that failed.
+            if (!r.pass) add(run("exec-probe-trace", listOf("$TESTS/exec-probe"), s, hostEnv = TRACE, diagnostic = true) { true })
         }
         // 0 = every blocked syscall handled and the signal checks passed (SPIKE-2).
         add(run("sigsys-probe", listOf("$TESTS/sigsys-probe"), selected, sigsysLog = true) { it.ok && SIGSYS_DEATH !in it.output })
@@ -43,9 +49,11 @@ class ProbeSuite(private val runtime: ProotRuntime) {
         strategy: ExecStrategy,
         identity: Identity = Identity.FakeRoot,
         sigsysLog: Boolean = false,
+        hostEnv: Map<String, String> = emptyMap(),
+        diagnostic: Boolean = false,
         pass: (ExecResult) -> Boolean,
     ): ProbeRun {
-        val r = runtime.exec(command, strategy, identity, sigsysLog = sigsysLog)
+        val r = runtime.exec(command, strategy, identity, sigsysLog = sigsysLog, hostEnv = hostEnv)
         return ProbeRun(
             name = name,
             strategy = strategy,
@@ -54,12 +62,15 @@ class ProbeSuite(private val runtime: ProotRuntime) {
             millis = r.millis,
             pass = pass(r),
             output = r.output.takeLast(20_000),
+            diagnostic = diagnostic,
         )
     }
 
     companion object {
         const val TESTS = "/opt/burrow-tests"
         const val SIGSYS_DEATH = "KILLED BY SIGSYS"
+        /** proot's syscall trace (enter/exit with results), enough to see a loader failure. */
+        val TRACE = mapOf("PROOT_VERBOSE" to "4")
         val HELLO = listOf("/bin/bash", "-lc", "uname -a; cat /etc/os-release")
 
         private val JSON = Json { prettyPrint = true; encodeDefaults = true }

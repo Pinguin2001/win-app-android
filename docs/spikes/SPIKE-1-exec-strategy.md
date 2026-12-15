@@ -1,6 +1,6 @@
 # SPIKE-1: proot exec strategy (A direct / B memfd)
 
-**Status:** GO for Strategy B as the guaranteed path; works in simulation. **Per-device strategy pending the device run** ([DEVICE-RUN.md](DEVICE-RUN.md)).
+**Status:** GO. **Tab S9 (M1 run 1, [evidence](evidence/m1/tab-s9-run1.txt)): Strategy A works** (dynamic link, `dlopen`, fork+exec, executable mapping of a rootfs file; `hello` in 32 ms). **Strategy B fails there:** proot's loader exits 182 (`FATAL`) after 12 ms with no output. Cause not known yet; the next probe run adds a proot trace of the failing strategy. Pixel 9 pending.
 
 ## Question
 At `targetSdk` 37, which exec strategy from SPEC §6.3 lets guest ELF files run on the **Galaxy Tab S9** and the **Pixel 9**?
@@ -47,6 +47,6 @@ The Android build of proot and the loader (NDK r30, 16 KB aligned) and the probe
 - **SPEC change:** B intercepts `open` of ELF files rather than `mmap`/`mprotect` with `PROT_EXEC`. It is simpler, catches the loader's and `ld.so`'s mappings in one place, and needs no fd substitution at `mmap` time. Recorded in [ADR-0004](../adr/0004-proot-sigsys-and-exec-implementation.md).
 
 ## Decision
-- Strategy B is the guaranteed path and is prototyped and working, so a NO-GO is ruled out.
-- The active strategy per device is **pending the Tab S9 and Pixel 9 runs**. Expected: A on both, B as fallback.
+- Strategy B was meant as the guaranteed path. It works in simulation but **not on the Tab S9**, so it is no guarantee until the loader failure is understood (candidates: opening `/proc/<proot>/fd/<n>` from the tracee, or an SELinux denial on executable memfd mappings; the trace and `avc` lines will tell).
+- Active strategy: **A on the Tab S9**; Pixel 9 pending.
 - M1 implements both, plus the per-device, per-build probe and cache.

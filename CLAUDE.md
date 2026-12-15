@@ -45,6 +45,7 @@ ci/check-apk-size.sh <apk> [MAX_MB]              # APK size budget (default 30 M
 # M0 spikes (desktop; docker must be running)
 python3 ci/gen-sigsys-policy.py check            # bionic seccomp lists vs ci/sigsys-policy.tsv
 ci/sigsys-sim.sh                                 # proot + patches under an Android-equivalent TRAP filter
+ci/arm64-vm.sh [7.3|5.15]                        # same on arm64 kernels in a QEMU VM (ART signal mask, static arm64 proot)
 ci/exec-sim.sh                                   # exec Strategy A vs B on a noexec rootfs (MOUNTOPTS=exec for baseline)
 ci/check-elf-align.sh <apk>                      # 16 KB p_align check of lib/ in an APK
 python3 ci/check-guest-elf-align.py --min 0x4000 <debs-or---root DIR>

@@ -1,0 +1,24 @@
+# ci/arm64-vm.sh, 2026-12-15: QEMU TCG arm64 (-cpu max, 4 vCPU), static arm64 proot with patches 0001-0004,
+# started under tests/sigsys/art-sigmask.c with PROOT_BURROW_RESET_SIGNALS=1; arm64 policy table, API 35.
+=== kernel 7.3.8+deb14-cloud-arm64, page size ?
+=== proot (plain): exit 0 summary: 110 blocked syscalls, 110 handled, 0 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 0 skipped
+    signal state at start: SigBlk=0000000000000000 SigIgn=0000000000000000
+    accept-interrupt check: ok (EINTR)
+    accept-restart check (SA_RESTART): ok (restarted, accepted)
+    signal-race check (200 runs): ok (0 held back)
+=== proot -0 --sysvipc: exit 0 summary: 110 blocked syscalls, 110 handled, 0 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 0 skipped
+    signal state at start: SigBlk=0000000000000000 SigIgn=0000000000000000
+    accept-interrupt check: ok (EINTR)
+    accept-restart check (SA_RESTART): ok (restarted, accepted)
+    signal-race check (200 runs): ok (0 held back)
+=== kernel 5.15.0-0.bpo.3-cloud-arm64, page size ?
+=== proot (plain): exit 0 summary: 110 blocked syscalls, 110 handled, 0 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 0 skipped
+    signal state at start: SigBlk=0000000000000000 SigIgn=0000000000000000
+    accept-interrupt check: ok (EINTR)
+    accept-restart check (SA_RESTART): ok (restarted, accepted)
+    signal-race check (200 runs): ok (0 held back)
+=== proot -0 --sysvipc: exit 0 summary: 110 blocked syscalls, 110 handled, 0 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 0 skipped
+    signal state at start: SigBlk=0000000000000000 SigIgn=0000000000000000
+    accept-interrupt check: ok (EINTR)
+    accept-restart check (SA_RESTART): ok (restarted, accepted)
+    signal-race check (200 runs): ok (0 held back)

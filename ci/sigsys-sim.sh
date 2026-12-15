@@ -15,6 +15,8 @@ mkdir -p "$build"
 python3 "$root/ci/gen-sigsys-policy.py" check
 proot="$("$root/ci/build-proot-host.sh" "$build/proot")"
 export PROOT_TMP_DIR="$build/tmp"; mkdir -p "$PROOT_TMP_DIR"
+art_mask="$build/art-sigmask"
+cc -O2 -Wall -o "$art_mask" "$root/tests/sigsys/art-sigmask.c"
 
 fail=0
 for api in 35 36 main; do
@@ -30,7 +32,9 @@ for api in 35 36 main; do
   for opts in "" "-0 --sysvipc"; do
     log="$d/probe${opts:+-session}.log"
     set +e
-    BURROW_SIGSYS_LOG=1 "$proot" $opts -r / "$d/sigsys-sim" "$d/sigsys-probe" > "$log" 2>&1; rc=$?
+    # As on a device: proot starts with the signal mask of an Android app process (ART blocks
+    # SIGPIPE, SIGQUIT, SIGUSR1), which PROOT_BURROW_RESET_SIGNALS clears (patches/proot/0004).
+    BURROW_SIGSYS_LOG=1 PROOT_BURROW_RESET_SIGNALS=1 "$art_mask" "$proot" $opts -r / "$d/sigsys-sim" "$d/sigsys-probe" > "$log" 2>&1; rc=$?
     set -e
     echo "API $api proot ${opts:-(plain)}: $(grep '^summary' "$log" || echo 'no summary') -> exit $rc"
     case "$rc" in

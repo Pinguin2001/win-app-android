@@ -204,6 +204,9 @@ impl ProotSpec {
         let mut env = BTreeMap::new();
         env.insert("PROOT_LOADER".to_owned(), self.loader.clone());
         env.insert("PROOT_TMP_DIR".to_owned(), self.proot_tmp.clone());
+        // The app process (ART) blocks SIGPIPE, SIGQUIT and SIGUSR1 and its children inherit
+        // that mask: proot clears it before starting the guest (patches/proot/0004).
+        env.insert("PROOT_BURROW_RESET_SIGNALS".to_owned(), "1".to_owned());
         if self.exec_strategy == ExecStrategy::Memfd {
             env.insert("PROOT_BURROW_EXEC_MEMFD".to_owned(), "1".to_owned());
         }
@@ -257,6 +260,7 @@ mod tests {
         assert!(c.argv.contains(&"HOME=/root".to_owned()));
         assert_eq!(c.argv[c.argv.len() - 3..], ["/bin/bash", "-lc", "uname -a"]);
         assert_eq!(c.env["PROOT_LOADER"], "/data/app/lib/libproot-loader.so");
+        assert_eq!(c.env["PROOT_BURROW_RESET_SIGNALS"], "1");
         assert!(!c.env.contains_key("PROOT_BURROW_EXEC_MEMFD"));
     }
 

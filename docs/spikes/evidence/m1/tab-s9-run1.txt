@@ -1,0 +1,36 @@
+# Galaxy Tab S9 series (kernel build string: SM-X810 = Tab S9+, ...XXU6FZK2), first run of the M1 debug APK (the APK sent with the M1 device-path commit,
+# patches/proot 0001-0003). In-app Logs, *Install test image* then *Run probes*; condensed: the
+# per-syscall lines of sigsys-probe are summarised (all 110 were handled, none died).
+H Burrow dev.burrow.desktop v1, native 0.1.0
+R installed test-b9fde5c145aa in 67 ms: {"bytes":28635049,"dirs":69,"elfFiles":287,"files":362,"hardLinkCopies":0,"hardLinks":0,"skippedSpecial":8,"symlinks":47}
+R exec [direct, root]: /bin/sh -c /bin/true && echo burrow-exec-ok   -> exit 0 after 35 ms
+R exec strategy A (A works)
+G Linux localhost 5.15.197-android13-8-34491669-abX810XXU6FZK2 #1 SMP PREEMPT Mon Nov 9 05:17:34 UTC 2026 aarch64 GNU/Linux
+G PRETTY_NAME="Debian GNU/Linux forky/sid"
+R hello: exit 0 in 32 ms (strategy A)
+G exec-probe [A]: dynamic_link_and_run ok, dlopen_libm ok, fork_exec_sh ok, mmap_exec_rootfs_file ok   -> exit 0, 20 ms
+R exec [memfd, root]: /opt/burrow-tests/exec-probe   -> exit 182 after 12 ms, no output (proot loader FATAL)
+G sigsys-probe [A, root]: burrow-sigsys trap lines for the probed syscalls (plus set_robust_list in busybox);
+G   every blocked call returned (ENOSYS, emulated result or EINVAL/EFAULT from the probe's dummy args)
+G accept-interrupt check: ok (EINTR)
+G accept-restart check (SA_RESTART): ok (restarted, accepted)
+G signal-race check (200 runs): SIGNAL-DEFERRED (200 held back)
+G summary: 110 blocked syscalls, 110 handled, 0 interrupted-by-SIGALRM, 1 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 0 skipped
+R exit 3 after 55228 ms
+G sigsys-probe [A, uid 1000]: same summary  -> exit 3 after 55010 ms
+G {"n":5000,"op":"stat","p50_us":129.4,"p99_us":171.9}
+G {"n":5000,"op":"open_close","p50_us":86.7,"p99_us":116.5}
+G {"n":5000,"op":"readlink","p50_us":130.1,"p99_us":158.4}
+G {"n":50,"op":"exec","p50_us":5581.2,"p99_us":7098.5}
+R probes: 3/6 passed; failed: exec-probe[B], sigsys-probe[A], sigsys-probe[A]
+
+# Analysis (desktop, same day)
+# 200/200 held back and ~276 ms per race iteration = SIGUSR1 never delivered at all.
+# Not reproducible on arm64 VMs (kernel 7.3.8 and 5.15.15, ci/arm64-vm.sh): 0/200.
+# Reproduced exactly on x86_64 by starting proot with SIGPIPE, SIGQUIT and SIGUSR1 blocked, the
+# mask ART sets in every app thread and ProcessBuilder children inherit:
+#   PROOT_BURROW_RESET_SIGNALS=0: signal-race check (200 runs): SIGNAL-DEFERRED (200 held back)
+#   PROOT_BURROW_RESET_SIGNALS=1: signal-race check (200 runs): ok (0 held back)
+# Fix: patches/proot/0004 (clear the inherited mask and ignored dispositions), always enabled by
+# burrow-runtime's ProotSpec; sigsys-probe now prints SigBlk/SigIgn at start and flags
+# INHERITED-SIGNAL-MASK.

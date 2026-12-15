@@ -48,7 +48,7 @@ class ProotRuntime(
     /**
      * Runs [command] in the installed rootfs and returns its exit code and output (stdout and
      * stderr merged). Cancelling the coroutine kills proot, which kills every guest process
-     * (`--kill-on-exit`).
+     * (`--kill-on-exit`). [hostEnv] adds variables for proot itself (e.g. `PROOT_VERBOSE`).
      */
     suspend fun exec(
         command: List<String>,
@@ -56,6 +56,7 @@ class ProotRuntime(
         identity: Identity = Identity.FakeRoot,
         env: Map<String, String> = emptyMap(),
         sigsysLog: Boolean = false,
+        hostEnv: Map<String, String> = emptyMap(),
         timeoutMillis: Long = 10 * 60_000L,
         rootfs: File = paths.currentRootfs() ?: error("no image installed"),
     ): ExecResult {
@@ -74,7 +75,7 @@ class ProotRuntime(
             env = env,
             command = command,
         )
-        val host = commands.build(spec)
+        val host = commands.build(spec).let { if (hostEnv.isEmpty()) it else it.copy(env = it.env + hostEnv) }
         logs.append(LogSource.RUNTIME, "exec [${strategy.name.lowercase()}, ${identityLabel(identity)}]: ${command.joinToString(" ")}")
         return runHost(host, timeoutMillis)
     }

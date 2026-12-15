@@ -1,6 +1,6 @@
 # SPIKE-2: seccomp-blocked syscalls (SIGSYS)
 
-**Status:** GO. The handler passes `ci/sigsys-sim.sh` for API 35, 36 and main, including the signal checks added in M1 (finding 1). **The on-device log is pending** ([DEVICE-RUN.md](DEVICE-RUN.md)).
+**Status:** GO. The handler passes `ci/sigsys-sim.sh` for API 35, 36 and main, including the signal checks added in M1 (finding 1), and `ci/arm64-vm.sh` on arm64 kernels 7.3 and 5.15. **Tab S9 (run 1, [evidence](evidence/m1/tab-s9-run1.txt)):** all 110 blocked syscalls handled, no SIGSYS death, `EINTR`/`SA_RESTART` checks pass; the signal race failed 200/200 because of the inherited ART signal mask (finding 6, fixed); rerun pending.
 
 ## Question
 Which syscalls does Android's app seccomp filter trap? Which of them need emulation instead of `-ENOSYS`? Does proot survive every one?
@@ -49,6 +49,7 @@ Which syscalls does Android's app seccomp filter trap? Which of them need emulat
 3. **`rseq`** is blocked. Set `GLIBC_TUNABLES=glibc.pthread.rseq=0` in the session environment so glibc never tries it. Added to Appendix D.
 4. **`kcmp`** returns `ENOSYS`. Mesa/Turnip use it to compare fds; verify in M5.
 5. **Upstream:** the signal fix (0003) is a genuine proot bug fix. It is kept as a Burrow patch and offered to Termux only after device testing, as their contribution rules require.
+6. **Inherited signal mask (Tab S9, M1).** On the device the race check held back **200 of 200** signals and each iteration took ~276 ms: `SIGUSR1` never arrived at all. It was not proot's signal path: the arm64 VMs (`ci/arm64-vm.sh`, kernels 7.3.8 and 5.15.15) pass 0/200. ART blocks `SIGPIPE`, `SIGQUIT` and `SIGUSR1` in every app thread, and `ProcessBuilder` children inherit the mask, so the whole guest ran with them blocked. Starting proot on the desktop with that mask reproduces 200/200 exactly. **Fix:** `patches/proot/0004` clears the inherited mask and ignored dispositions when `PROOT_BURROW_RESET_SIGNALS=1` (always set by `burrow-runtime`); then 0/200. `sigsys-probe` now prints `SigBlk`/`SigIgn` at start and flags `INHERITED-SIGNAL-MASK`; both simulators run proot under the ART mask (`tests/sigsys/art-sigmask.c`).
 
 ## Decision
-GO. M1 ships the upstream handler plus the logging patch and the signal fix (0003), with `--sysvipc` and the rseq tunable. SPIKE-2 stays open only for the on-device `BURROW_SIGSYS_LOG` capture of a full Plasma session (M3).
+GO. M1 ships the upstream handler plus the logging patch and the signal fixes (0003, 0004), with `--sysvipc` and the rseq tunable. SPIKE-2 stays open only for the on-device `BURROW_SIGSYS_LOG` capture of a full Plasma session (M3).

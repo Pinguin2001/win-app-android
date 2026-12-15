@@ -29,6 +29,23 @@
 
 #include "blocked.h"
 
+/* A "Name:\t<hex>" line of /proc/self/status (SigBlk, SigIgn), or ~0 if missing. */
+static unsigned long long status_hex(const char *name)
+{
+	char line[256];
+	unsigned long long value = ~0ULL;
+	size_t len = strlen(name);
+	FILE *f = fopen("/proc/self/status", "r");
+
+	if (f == NULL)
+		return value;
+	while (fgets(line, sizeof(line), f) != NULL)
+		if (strncmp(line, name, len) == 0 && line[len] == ':' && sscanf(line + len + 1, "%llx", &value) == 1)
+			break;
+	fclose(f);
+	return value;
+}
+
 static int seccomp_mode(void)
 {
 	char line[256];
@@ -245,6 +262,15 @@ int main(int argc, char **argv)
 	if (seccomp_mode() != 2) {
 		fprintf(stderr, "sigsys-probe: no seccomp filter active; refusing to run\n");
 		return 2;
+	}
+
+	/* A guest must start with no blocked signal: an Android app process blocks some in all
+	 * its threads and its children inherit them (proot clears them, patches/proot/0004). */
+	unsigned long long blk = status_hex("SigBlk"), ign = status_hex("SigIgn");
+	printf("signal state at start: SigBlk=%016llx SigIgn=%016llx\n", blk, ign);
+	if (blk != 0) {
+		printf("INHERITED-SIGNAL-MASK: these signals never reach the guest (SIGNAL-DEFERRED)\n");
+		deferred++;
 	}
 
 	for (int i = 0; i < BURROW_BLOCKED_COUNT; i++) {

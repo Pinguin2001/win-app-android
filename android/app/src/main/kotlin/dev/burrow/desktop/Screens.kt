@@ -89,7 +89,7 @@ fun HomeScreen(runtime: BurrowRuntime) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Probe results", style = MaterialTheme.typography.titleMedium)
                     for (r in runs) {
-                        Text("${if (r.pass) "PASS" else "FAIL"}  ${r.name} [${r.strategy.label}, ${r.identity}]  exit ${r.exitCode}, ${r.millis} ms",
+                        Text("${if (r.diagnostic) "TRACE" else if (r.pass) "PASS" else "FAIL"}  ${r.name} [${r.strategy.label}, ${r.identity}]  exit ${r.exitCode}, ${r.millis} ms",
                             fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                     }
                     Text("Saved to Android/data/${context.packageName}/files/m1-probes.json", style = MaterialTheme.typography.bodySmall)

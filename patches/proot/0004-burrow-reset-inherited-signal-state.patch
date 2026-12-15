@@ -1,0 +1,86 @@
+From 1138bd785e19d72dc32fe95580d8c7c4b6f76174 Mon Sep 17 00:00:00 2001
+From: burrow <burrow@localhost>
+Date: Tue, 15 Dec 2026 21:32:02 +0000
+Subject: [PATCH] burrow: reset an inherited signal mask and ignored signals
+ (PROOT_BURROW_RESET_SIGNALS)
+
+An Android app process (ART) blocks SIGPIPE, SIGQUIT and SIGUSR1 in all
+its threads, and a child started from it inherits that mask across
+execve(2).  Under proot every guest process then ran with these signals
+blocked: SIGUSR1 handlers never ran (200 of 200 in sigsys-probe's
+signal-race check on a Galaxy Tab S9) and a write to a closed pipe
+returned EPIPE instead of ending the writer.
+
+With PROOT_BURROW_RESET_SIGNALS set, proot starts from the signal state
+of a fresh process: empty mask, no ignored signal.
+
+---
+ src/cli/cli.c | 39 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+
+diff --git a/src/cli/cli.c b/src/cli/cli.c
+index ffd069a..ad07b61 100644
+--- a/src/cli/cli.c
++++ b/src/cli/cli.c
+@@ -35,6 +35,7 @@
+ #include <execinfo.h>      /* backtrace_symbols(3), */
+ #endif
+ #include <limits.h>        /* INT_MAX, */
++#include <signal.h>        /* sigaction(2), sigprocmask(2), NSIG, */
+ 
+ #include "cli/cli.h"
+ #include "cli/note.h"
+@@ -441,12 +442,50 @@ static int parse_config(Tracee *tracee, size_t argc, char *const argv[])
+ 
+ bool exit_failure = true;
+ 
++/**
++ * Burrow: when PROOT_BURROW_RESET_SIGNALS is set to anything but "" or
++ * "0", start from the signal state of a fresh process: no blocked
++ * signal, no ignored one.  An Android app process (ART) blocks SIGPIPE,
++ * SIGQUIT and SIGUSR1 in all its threads, and a child started from it
++ * inherits that mask across execve(2): every guest process would then
++ * never receive these signals (SIGUSR1 handlers never run, a write to
++ * a closed pipe returns EPIPE instead of ending the writer).  proot
++ * installs the handlers it needs after this; tracees inherit the
++ * cleared mask and the default dispositions.
++ */
++static void burrow_reset_signals(void)
++{
++	const char *env = getenv("PROOT_BURROW_RESET_SIGNALS");
++	struct sigaction action;
++	sigset_t none;
++	int signum;
++
++	if (env == NULL || env[0] == '\0' || strcmp(env, "0") == 0)
++		return;
++
++	memset(&action, 0, sizeof(action));
++	action.sa_handler = SIG_DFL;
++	sigemptyset(&action.sa_mask);
++	for (signum = 1; signum < NSIG; signum++) {
++		struct sigaction old;
++		if (signum == SIGKILL || signum == SIGSTOP)
++			continue;
++		if (sigaction(signum, NULL, &old) == 0 && old.sa_handler == SIG_IGN)
++			(void) sigaction(signum, &action, NULL);
++	}
++
++	sigemptyset(&none);
++	(void) sigprocmask(SIG_SETMASK, &none, NULL);
++}
++
+ int main(int argc, char *const argv[])
+ {
+ 	Tracee *tracee;
+ 	pid_t pid;
+ 	int status;
+ 
++	burrow_reset_signals();
++
+ 	/* Configure the memory allocator.  */
+ 	talloc_enable_leak_report();
+ 
+-- 
+2.43.0
+
