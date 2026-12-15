@@ -24,8 +24,8 @@ while [ $# -gt 0 ]; do
     *) echo "usage: $0 [--arch arm64|amd64] [--snapshot TIMESTAMP] [--out DIR]" >&2; exit 2 ;;
   esac
 done
-mkdir -p "$out"
-work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+mkdir -p "$out" "$root/build"
+work="$(mktemp -d -p "$root/build" rootfs-work.XXXXXX)"; trap 'rm -rf "$work"' EXIT
 mirror="https://snapshot.debian.org/archive/debian/$snapshot"
 # Reproducible: every timestamp comes from the snapshot.
 export SOURCE_DATE_EPOCH="$(date -u -d "$(echo "$snapshot" | sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6/')" +%s)"
@@ -44,11 +44,12 @@ $cc -O2 -Wall -o "$gen/exec-probe" "$root/tests/exec/exec-probe.c" -ldl
 cp "$root/rust/target/$rust_target/release/burrow-bench" "$gen/"
 
 rfs="$work/rootfs"
-mmdebstrap --quiet --variant=extract --architectures="$arch" \
+"$root/rootfs/mmdebstrap.sh" --quiet --variant=extract --architectures="$arch" \
   --include=base-files,libc6,libgcc-s1,bash,dash,busybox \
   --keyring="$("$root/rootfs/keyring.sh")" \
   --aptopt='Acquire::Check-Valid-Until "false"' \
   testing "$rfs" "$mirror"
+"$root/rootfs/mmdebstrap.sh" --chown-to-caller "$rfs"
 
 # busybox applets the probes and the M1 hello use (no maintainer script ran to install them).
 # /usr/bin/env is required: proot runs every guest command through `env -i`.

@@ -40,7 +40,8 @@ ci/proot-hello-sim.sh
 # Devhost integration test
 ci/devhost-plasma-test.sh
 # Rootfs
-rootfs/build.sh --arch arm64 --out out/rootfs   # needs qemu-user-static + binfmt
+rootfs/build.sh --arch arm64 [--profile base|full] --out out/rootfs [--sign KEY]   # docker + host qemu-user binfmt (F flag); mmdebstrap runs in rootfs/Dockerfile.builder; behind a TLS-intercepting proxy set BURROW_BUILD_CA=<pem>
+ci/check-apk-size.sh <apk> [MAX_MB]              # APK size budget (default 30 MB)
 # M0 spikes (desktop; docker must be running)
 python3 ci/gen-sigsys-policy.py check            # bionic seccomp lists vs ci/sigsys-policy.tsv
 ci/sigsys-sim.sh                                 # proot + patches under an Android-equivalent TRAP filter

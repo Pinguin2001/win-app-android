@@ -1,0 +1,13 @@
+# Base image (M1): what every Burrow image has before the desktop (SPEC §6.5).
+# packages.txt (Plasma and apps) is added on top in M3. Installed with --no-install-recommends.
+apt
+ca-certificates
+locales
+sudo
+dbus
+dbus-user-session
+bash-completion
+less
+procps
+xz-utils
+zstd

@@ -1,0 +1,46 @@
+# SPEC §9 (1): fmt, clippy, unit tests on x86_64, cross-build check for the Android and guest targets.
+name: rust
+on:
+  push:
+    paths: ["rust/**", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["rust/**", ".github/workflows/rust.yml"]
+permissions:
+  contents: read
+env:
+  NDK_VERSION: "30.0.16248370"
+  CARGO_NDK_VERSION: "4.1.2"
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust/rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: Cross toolchains
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
+      - name: Guest target (aarch64-unknown-linux-gnu)
+        run: cargo build --release --target aarch64-unknown-linux-gnu -p burrow-bench -p burrow-runtime
+      - name: Android target (libburrow_host.so, 16 KB pages)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+        run: |
+          cargo ndk -t arm64-v8a -P 35 -o "$RUNNER_TEMP/jniLibs" build --release -p burrow-android
+          python3 -I ../ci/check-guest-elf-align.py --root "$RUNNER_TEMP/jniLibs" --min 0x4000

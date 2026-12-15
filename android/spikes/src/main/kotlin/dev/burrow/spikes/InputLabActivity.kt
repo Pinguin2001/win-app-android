@@ -1,5 +1,6 @@
 package dev.burrow.spikes
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -42,7 +43,7 @@ class InputLabActivity : Activity() {
         fun button(label: String, action: () -> Unit) = buttons.addView(Button(this).apply { text = label; setOnClickListener { action() } })
         surface = object : View(this) {
             override fun onCapturedPointerEvent(event: MotionEvent): Boolean { logMotion("captured", event); return true }
-            override fun onPointerCaptureChange(hasCapture: Boolean) { add("pointerCapture", JSONObject().put("hasCapture", hasCapture)) }
+            override fun onPointerCaptureChange(hasCapture: Boolean) { super.onPointerCaptureChange(hasCapture); add("pointerCapture", JSONObject().put("hasCapture", hasCapture)) }
         }.apply {
             setBackgroundColor(Color.rgb(20, 30, 50))
             isFocusable = true
@@ -72,6 +73,8 @@ class InputLabActivity : Activity() {
     }
 
     // ---- keys: dispatchKeyEvent sees everything the window gets, including BACK and shortcuts.
+    // The lab records how DeX delivers BACK (mouse right-click) on purpose; it is not app navigation.
+    @SuppressLint("GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val src = event.source
         add("key", JSONObject()

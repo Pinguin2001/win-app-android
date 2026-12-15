@@ -1,0 +1,66 @@
+# SPEC §9 (2): lint, unit tests, debug + release builds, 16 KB ELF alignment, APK size budget.
+name: android
+on:
+  push:
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+    paths-ignore: ["docs/**", "**.md"]
+permissions:
+  contents: read
+env:
+  NDK_VERSION: "30.0.16248370"
+  CARGO_NDK_VERSION: "4.1.2"
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Toolchains
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu zstd
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          (cd rust && rustup show active-toolchain || rustup toolchain install)
+          cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-${{ hashFiles('rust/Cargo.lock', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Native artifacts (libburrow_host.so, libproot*.so, test rootfs)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+        run: native/build-app-natives.sh
+      - name: Gradle
+        working-directory: android
+        run: ./gradlew --no-daemon lint testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
+      - name: ELF alignment (16 KB) and APK size budget
+        run: |
+          for apk in android/app/build/outputs/apk/debug/*.apk android/app/build/outputs/apk/release/*.apk; do
+            ci/check-elf-align.sh "$apk"
+          done
+          # The budget applies to what users install; the debug APK also carries the test rootfs.
+          ci/check-apk-size.sh android/app/build/outputs/apk/release/*.apk 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: burrow-debug-apks
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/androidTest/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            android/*/build/reports/
+            android/*/build/test-results/

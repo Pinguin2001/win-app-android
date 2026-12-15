@@ -32,7 +32,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.LinearProgressIndicator
 import dev.burrow.runtime.BurrowRuntime
+import dev.burrow.runtime.DownloadState
+import dev.burrow.runtime.ImageDownloadWorker
 import dev.burrow.runtime.JobState
 import dev.burrow.runtime.LogSource
 import dev.burrow.runtime.SessionService
@@ -50,6 +53,7 @@ fun HomeScreen(runtime: BurrowRuntime) {
             Column(Modifier.padding(16.dp)) {
                 Text("Linux image", style = MaterialTheme.typography.titleMedium)
                 Text(image ?: "not installed")
+                ImageDownloadControls(runtime)
                 if (runtime.images.hasBundledTestImage()) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(enabled = !running, onClick = { SessionService.start(context, SessionService.ACTION_INSTALL_TEST_IMAGE) }) {
@@ -141,5 +145,31 @@ fun LogsScreen(runtime: BurrowRuntime) {
                 }
             }
         }
+    }
+}
+
+/** Download / pause / resume of the latest signed image release (SPEC §6.1 onboarding step 3). */
+@Composable
+fun ImageDownloadControls(runtime: BurrowRuntime) {
+    val context = LocalContext.current
+    if (runtime.updater == null) {
+        Text("Image downloads are off in this build (no release signing key yet).", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val state by runtime.download.collectAsStateWithLifecycle()
+    when (val d = state) {
+        is DownloadState.Running -> {
+            val mb = { b: Long -> "%.1f".format(b / 1048576.0) }
+            Text("${d.phase.name.lowercase()} ${d.version}: ${mb(d.done)} / ${mb(d.total)} MB")
+            LinearProgressIndicator(progress = { if (d.total > 0) d.done.toFloat() / d.total else 0f }, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = { ImageDownloadWorker.pause(context) }) { Text("Pause") }
+        }
+        DownloadState.Paused -> Button(onClick = { ImageDownloadWorker.start(context) }) { Text("Resume download") }
+        is DownloadState.Failed -> {
+            Text("Download failed: ${d.message}", color = MaterialTheme.colorScheme.error)
+            Button(onClick = { ImageDownloadWorker.start(context) }) { Text("Retry") }
+        }
+        is DownloadState.Done -> Text("Installed ${d.version}")
+        DownloadState.Idle -> Button(onClick = { ImageDownloadWorker.start(context) }) { Text("Download image") }
     }
 }

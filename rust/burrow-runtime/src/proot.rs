@@ -311,8 +311,15 @@ mod tests {
     /// (android/runtime ProotSpecJsonTest checks the other direction).
     #[test]
     fn parses_the_kotlin_contract_fixture() {
-        let s: ProotSpec = serde_json::from_str(include_str!("../testdata/proot-spec.json")).unwrap();
-        assert_eq!(s.identity, Identity::User { uid: 1000, gid: 1000 });
+        let s: ProotSpec =
+            serde_json::from_str(include_str!("../testdata/proot-spec.json")).unwrap();
+        assert_eq!(
+            s.identity,
+            Identity::User {
+                uid: 1000,
+                gid: 1000
+            }
+        );
         assert_eq!(s.exec_strategy, ExecStrategy::Memfd);
         assert!(s.sigsys_log);
         assert_eq!(s.env["LANG"], "de_DE.UTF-8");

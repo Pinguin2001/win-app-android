@@ -116,13 +116,12 @@ private fun ImageStep(runtime: BurrowRuntime) {
     val job by runtime.job.collectAsStateWithLifecycle()
     Text("Linux image", style = MaterialTheme.typography.titleMedium)
     Text(image?.let { "Installed: $it" } ?: "Not installed yet.")
+    ImageDownloadControls(runtime)
     if (runtime.images.hasBundledTestImage()) {
         Text("This debug build carries a small test image (Debian testing with the M1 probes).")
         Button(enabled = job !is JobState.Running, onClick = { SessionService.start(context, SessionService.ACTION_INSTALL_TEST_IMAGE) }) {
             Text(if (job is JobState.Running) "Installing…" else "Install test image")
         }
-    } else {
-        Text("Image download arrives with the M1 image pipeline.")
     }
 }
 

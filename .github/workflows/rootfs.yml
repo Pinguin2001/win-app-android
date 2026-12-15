@@ -1,0 +1,64 @@
+# SPEC §9 (4): build the guest image, sign its manifest with the release key, publish it.
+# Images go to the rolling release "images" (the app's default IMAGE_BASE_URL). Each tarball has
+# a versioned name; manifest.json + manifest.json.minisig are replaced and name the newest one.
+# Secrets (see docs/progress.md "Image signing key"): MINISIGN_SECRET_KEY (the full .key file),
+# MINISIGN_PASSWORD (empty if the key has none). The public key is rootfs/minisign.pub.
+name: rootfs
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Image profile"
+        default: base
+        type: choice
+        options: [base, full]
+      publish:
+        description: "Upload to the images release"
+        default: true
+        type: boolean
+  push:
+    tags: ["image-*"]
+permissions:
+  contents: write
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools (qemu binfmt with the F flag, minisign)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-user-static binfmt-support zstd minisign
+          grep -q '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-aarch64
+      - name: Build and sign
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          BURROW_MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          [ -n "$MINISIGN_SECRET_KEY" ] || { echo "MINISIGN_SECRET_KEY secret is not set" >&2; exit 1; }
+          umask 077
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/burrow.key"
+          rootfs/build.sh --arch arm64 --profile "${{ inputs.profile || 'base' }}" --out out/rootfs \
+            --sign "$RUNNER_TEMP/burrow.key"
+          rm -f "$RUNNER_TEMP/burrow.key"
+          minisign -V -p rootfs/minisign.pub -m out/rootfs/manifest.json
+      - name: Guest ELF alignment (16 KB)
+        run: |
+          mkdir -p "$RUNNER_TEMP/rfs"
+          tar --zstd -xf out/rootfs/rootfs-*.tar.zst -C "$RUNNER_TEMP/rfs" --no-same-owner --exclude='./dev/*' || true
+          python3 -I ci/check-guest-elf-align.py --root "$RUNNER_TEMP/rfs" --min 0x4000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rootfs
+          path: out/rootfs/
+      - name: Publish to the images release
+        if: ${{ inputs.publish != false }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view images > /dev/null 2>&1 || \
+            gh release create images --title "Burrow guest images" --prerelease \
+              --notes "Signed guest images. The app reads manifest.json from here."
+          # Tarball first, so a published manifest never names a missing file.
+          gh release upload images out/rootfs/rootfs-*.tar.zst --clobber
+          gh release upload images out/rootfs/manifest.json out/rootfs/manifest.json.minisig --clobber

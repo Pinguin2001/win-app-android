@@ -52,11 +52,14 @@ Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.de
 - [x] Gradle `:app`, `:runtime`, `:native`; Compose onboarding, Home, Report, Logs; `SessionService` (specialUse); capability probe and report; exec-strategy probe with cache; `ProotRuntime` runs `bash -lc 'uname -a; cat /etc/os-release'` into Logs. 14 Kotlin unit tests.
 - [x] `rootfs/build-test.sh`: 4.1 MB test rootfs with `sigsys-probe`, `exec-probe`, `burrow-bench` (bundled in debug APKs).
 - [x] Desktop simulation of the device path: `ci/proot-hello-sim.sh` PASS (7/7 runs: hello, exec-probe A+B, sigsys-probe root+user, bench A+B).
-- [ ] `rootfs/build.sh` (testing snapshot, no Plasma), manifest signing, downloader with resume and verification.
-- [ ] CI workflows 1 and 2 (`rust.yml`, `android.yml`), APK size budget check.
+- [x] `rootfs/build.sh --profile base` (snapshot 20261215T000000Z, `mmdebstrap` in the `rootfs/Dockerfile.builder` container): **36.8 MB** `.tar.zst`, 202 MB unpacked, 11 requested / 102 installed packages; `user` uid 1000 with passwordless sudo, `sources.list` on the snapshot. Installs with `burrow-rt install` (5514 files, 787 ELF). SPIKE-5 rerun on the testing closure: `check-guest-elf-align.py --min 0x4000` → 788 ELF files, all at 0x10000, 0 below 16 KB.
+- [x] Manifest signing (`--sign KEY`, password from `BURROW_MINISIGN_PASSWORD`); checked with a throwaway password-protected key (`minisign -V` OK). The release key is the user's (steps below); until `rootfs/minisign.pub` exists, builds have downloads switched off and tests use `rust/burrow-runtime/testdata/test.pub`.
+- [x] Downloader (`Downloader.kt`: `.part` + ETag, `Range`/`If-Range`, 200/206/416, size bound, backoff 1–8 s, no retry on 4xx except 408/429) and `ImageUpdater` (signed manifest → `minAppVersion` → download → SHA-256 → install); `ImageDownloadWorker` (WorkManager, dataSync foreground, pause/resume, unique work). Tests: `DownloaderTest` (7: resume, ETag change restarts, 416, size bound, retries), `ImageUpdaterTest` (4: install, bad signature, hash mismatch deletes the file, too-old app). Kotlin total 25/25.
+- [x] Extractor keeps the sticky bit on directories and drops setuid/setgid (`extracts_files_links_and_modes`).
+- [x] CI: `.github/workflows/rust.yml`, `android.yml` (lint, unit tests, debug/androidTest/release, ELF 16 KB check of every APK, release APK ≤ 30 MB via `ci/check-apk-size.sh`), `rootfs.yml` (manual or `image-*` tag: build, sign from secrets, verify against `rootfs/minisign.pub`, guest ELF scan, upload to the rolling `images` pre-release). Toolchain pinned in `rust/rust-toolchain.toml` (1.97.0). Not run on GitHub yet (first push of the workflows); actions are pinned by major tag, not SHA.
 
 **Acceptance (SPEC §11)**
-- [ ] Unit tests and `ci/sigsys-sim.sh` pass. Local: Rust 15/15, Kotlin 14/14, `ci/sigsys-sim.sh` PASS; CI pending.
+- [ ] Unit tests and `ci/sigsys-sim.sh` pass. Local: Rust 15/15, Kotlin 25/25, lint clean, `ci/sigsys-sim.sh` PASS; first CI run pending.
 - [ ] Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (both strategies) through proot; no process dies of SIGSYS. ⧗ device check below; desktop simulation PASS.
 - [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 2.9 MB).
 
@@ -84,6 +87,16 @@ Build (or use the APKs sent in chat): `native/build-app-natives.sh && (cd androi
    Expected: `OK (1 test)`. Details: `adb logcat -d -s BurrowM1` and `adb pull /sdcard/Android/data/dev.burrow.desktop/files/m1-instrumented.json`.
 4. **What to report:** both JSON files, the Report tab's *Copy JSON*, and any `burrow-sigsys:` lines from Logs (syscalls trapped on this device). Note the exec strategy each device picks (this also closes SPIKE-1).
 5. DeX (Tab S9): with DeX on, open Burrow in a window, resize it, toggle DeX: the app must not restart and a running probe must continue.
+
+### Image signing key (one-time, by the repository owner; never commit the secret key)
+1. On your own machine: `minisign -G -p minisign.pub -s burrow-images.key` (choose a password; keep the `.key` file and its password offline/backed up).
+2. Commit **only** the public key as `rootfs/minisign.pub`. The app reads its `RW…` line at build time; downloads switch on in the next build.
+3. GitHub → repository Settings → Secrets and variables → Actions → New repository secret:
+   - `MINISIGN_SECRET_KEY`: the full contents of `burrow-images.key` (both lines);
+   - `MINISIGN_PASSWORD`: the password from step 1.
+4. Actions → *rootfs* → Run workflow (profile `base`). It builds, signs, verifies against `rootfs/minisign.pub` and uploads to the `images` release.
+5. **Repository visibility:** the app downloads anonymously, so the `images` release must be readable without a login. While the repository is private, either make it public or set `-Pburrow.imageBaseUrl=<public HTTPS base ending in />` to another host serving the same three files.
+6. Check on a device: Home → *Download image* → progress, *Pause*, kill the app, *Resume download* continues from the partial file; at the end Home shows `Installed 20261215-base`, then *Run hello* prints `uname` from the real image.
 
 ### M0 spike APK (both devices): steps in [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md)
 | Check | Device | Expected | Feeds |

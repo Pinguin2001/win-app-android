@@ -10,7 +10,12 @@ use std::process::exit;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    let result = match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["install", archive, images, version] => {
             image::install_rootfs(Path::new(archive), Path::new(images), version, |_| {})
                 .map(|(rootfs, s)| format!("{} {s:?}", rootfs.display()))
@@ -21,7 +26,9 @@ fn main() {
             .and_then(|j| serde_json::from_str::<ProotSpec>(&j).map_err(|e| e.to_string()))
             .and_then(|s| s.build().map_err(|e| e.to_string()))
             .and_then(|c| serde_json::to_string(&c).map_err(|e| e.to_string())),
-        _ => Err("usage: burrow-rt install ARCHIVE IMAGES_DIR VERSION | proot-cmd SPEC.json".into()),
+        _ => {
+            Err("usage: burrow-rt install ARCHIVE IMAGES_DIR VERSION | proot-cmd SPEC.json".into())
+        }
     };
     match result {
         Ok(out) => println!("{out}"),

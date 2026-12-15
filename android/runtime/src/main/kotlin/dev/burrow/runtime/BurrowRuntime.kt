@@ -43,6 +43,23 @@ class BurrowRuntime private constructor(private val app: Context) {
     val image: StateFlow<String?> = _image.asStateFlow()
     private val _report = MutableStateFlow<CapabilityReport?>(null)
     val report: StateFlow<CapabilityReport?> = _report.asStateFlow()
+    private val _download = MutableStateFlow<DownloadState>(DownloadState.Idle)
+    val download: StateFlow<DownloadState> = _download.asStateFlow()
+    internal fun setDownload(s: DownloadState) { _download.value = s }
+
+    /** Image releases, or null in builds without a signing key (rootfs/minisign.pub). */
+    val updater: ImageUpdater? = BuildConfig.IMAGE_PUBLIC_KEY.takeIf { it.isNotEmpty() }?.let { key ->
+        ImageUpdater(
+            baseUrl = BuildConfig.IMAGE_BASE_URL,
+            verifier = NativeManifestVerifier(key),
+            downloader = Downloader(userAgent = "Burrow/$appVersion"),
+            downloadsDir = File(app.filesDir, "downloads"),
+            appVersion = appVersion,
+            logs = logs,
+            install = { file, version, progress -> images.installVerified(file, version, progress) },
+        )
+    }
+
     private val _probeRuns = MutableStateFlow<List<ProbeRun>>(emptyList())
     val probeRuns: StateFlow<List<ProbeRun>> = _probeRuns.asStateFlow()
 

@@ -350,7 +350,8 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
   1. `rootfs-<ver>-arm64.tar.zst`, used by proot. Extracted by the host with Rust `tar` + `zstd`, keeping symlinks, modes and `--link2symlink`-compatible hard links.
   2. `vm-<ver>-arm64.{vmlinux,initrd,erofs}`, used by AVF.
   3. `manifest.json` with version, sizes, SHA-256 hashes and minimum app version, signed with **minisign** (Ed25519). The public key is compiled into the app.
-- **Download:** HTTPS from GitHub Releases, with HTTP range resume and a WorkManager long-running worker (foreground). Verify hashes and signature **before** extracting. Extract into `filesDir/images/<ver>/` and switch the `current` symlink atomically.
+- **Profiles:** `rootfs/build.sh --profile base` (`rootfs/packages-base.txt`: apt, sudo, dbus, locales, no desktop; M1) and `--profile full` (adds `rootfs/packages.txt`; M3). Both create `user` (uid 1000, passwordless sudo), point `sources.list` at the pinned snapshot, keep translations (the session follows the Android locale) and drop docs except `copyright` files. Builds run `mmdebstrap` in a Debian testing container (`rootfs/Dockerfile.builder`).
+- **Download:** HTTPS from GitHub Releases, with HTTP range resume and a WorkManager long-running worker (foreground). Images live in one rolling pre-release tagged `images` (so they never become the app's "latest" release): each tarball keeps its versioned name, and `manifest.json` + `manifest.json.minisig` are replaced last, so a published manifest never names a missing file. Verify hashes and signature **before** extracting. Extract into `filesDir/images/<ver>/` and switch the `current` symlink atomically. Files keep their permission bits except setuid/setgid (meaningless for the app uid); directories keep the sticky bit.
 - **Updates:**
   - `apt` works inside the guest, which covers most updates.
   - Image-level updates replace the base (AVF: swap the EROFS image; proot: offer "reinstall base, keep /home").
@@ -621,7 +622,7 @@ The reference experience is Linux on DeX: a full Linux desktop in one native-fee
   1. `rust.yml`: fmt, clippy (`-D warnings`), unit tests for all crates on x86_64, cross-build check for the Android and guest targets.
   2. `android.yml`: `./gradlew lint testDebugUnitTest assembleDebug`. Checks 16 KB ELF alignment of every packaged `.so` (script: `ci/check-elf-align.sh` using `llvm-readelf -l`). Enforces the APK size budget.
   3. `integration.yml`: the **devhost integration test** (§10.2).
-  4. `rootfs.yml` (manual / tag): build the rootfs tarball and VM images, sign the manifest (key from a CI secret), upload to the release.
+  4. `rootfs.yml` (manual / tag): build the rootfs tarball and VM images, sign the manifest (key from a CI secret), upload to the `images` release (§6.5).
 - **Reproducibility:** `SOURCE_DATE_EPOCH` for `mmdebstrap`. Snapshot the Debian mirror (`snapshot.debian.org` timestamp recorded in `manifest.json`).
 - **Debug APKs** are uploaded as workflow artifacts. Release APKs are signed with a key from CI secrets (out of scope for the implementer to create).
 

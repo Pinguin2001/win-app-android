@@ -113,7 +113,10 @@ pub fn extract_tar(stream: impl Read, dest: &Path) -> Result<ExtractStats, Extra
         let Some(rel) = sanitize(&raw)? else { continue };
         let target = dest.join(&rel);
         let header = entry.header();
-        let mode = header.mode().unwrap_or(0o644) & 0o777;
+        let raw_mode = header.mode().unwrap_or(0o644);
+        // setuid/setgid mean nothing to an app uid; the sticky bit is kept on directories
+        // (/tmp, /var/tmp) so the guest sees the modes it expects.
+        let mode = raw_mode & 0o777;
         let mtime = header.mtime().unwrap_or(0);
         let kind = header.entry_type();
         ensure_parents(dest, &rel)?;
@@ -128,7 +131,7 @@ pub fn extract_tar(stream: impl Read, dest: &Path) -> Result<ExtractStats, Extra
                 Err(_) => fs::create_dir(&target).map_err(io_err(&target))?,
             }
             // The app must always be able to update and delete its own tree.
-            dir_modes.push((target, mode | 0o700));
+            dir_modes.push((target, (raw_mode & 0o1777) | 0o700));
             stats.dirs += 1;
         } else if kind.is_symlink() {
             let link = entry
@@ -355,6 +358,8 @@ mod tests {
             ("./dev/null", tar::EntryType::Char, 0o666, b""),
             ("./ro/", D, 0o555, b""),
             ("./ro/file", F, 0o644, b"x"),
+            ("./tmp/", D, 0o1777, b""),
+            ("./usr/bin/su", F, 0o4755, b"#!/bin/sh\n"),
         ]);
         let d = tempfile::tempdir().unwrap();
         let s = extract_tar(&t[..], d.path()).unwrap();
@@ -365,6 +370,8 @@ mod tests {
         assert_eq!(mode("usr/bin/script"), 0o755);
         assert_eq!(mode("etc/shadow"), 0o640);
         assert_eq!(mode("ro"), 0o755, "read-only dirs stay writable by the app");
+        assert_eq!(mode("tmp"), 0o1777, "sticky bit kept");
+        assert_eq!(mode("usr/bin/su"), 0o755, "setuid dropped");
         assert_eq!(fs::read_link(p("bin")).unwrap(), PathBuf::from("usr/bin"));
         assert_eq!(
             fs::read_link(p("etc/abs")).unwrap(),
@@ -376,7 +383,7 @@ mod tests {
             fs::metadata(p("usr/bin/prog")).unwrap().mtime(),
             1_700_000_000
         );
-        assert_eq!(s.files, 5);
+        assert_eq!(s.files, 6);
         assert_eq!(s.elf_files, 2);
         assert_eq!(s.symlinks, 2);
         assert_eq!(s.hard_links, 1);
