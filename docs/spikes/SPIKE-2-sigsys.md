@@ -1,6 +1,6 @@
 # SPIKE-2: seccomp-blocked syscalls (SIGSYS)
 
-**Status:** GO. The handler passes `ci/sigsys-sim.sh` for API 35, 36 and main, including the signal checks added in M1 (finding 1), and `ci/arm64-vm.sh` on arm64 kernels 7.3 and 5.15. **Tab S9 (run 1, [evidence](evidence/m1/tab-s9-run1.txt)):** all 110 blocked syscalls handled, no SIGSYS death, `EINTR`/`SA_RESTART` checks pass; the signal race failed 200/200 because of the inherited ART signal mask (finding 6, fixed); rerun pending.
+**Status:** GO. The handler passes `ci/sigsys-sim.sh` for API 35, 36 and main, including the signal checks added in M1 (finding 1), and `ci/arm64-vm.sh` on arm64 kernels 7.3 and 5.15. **Tab S9 (run 1, [evidence](evidence/m1/tab-s9-run1.txt)):** all 110 blocked syscalls handled, no SIGSYS death, `EINTR`/`SA_RESTART` checks pass; the signal race failed 200/200 because of the inherited ART signal mask (finding 6). **Run 2 with the fix ([evidence](evidence/m1/tab-s9-run2.txt)): 0/200, all checks pass as root and as uid 1000.**
 
 ## Question
 Which syscalls does Android's app seccomp filter trap? Which of them need emulation instead of `-ENOSYS`? Does proot survive every one?

@@ -1,0 +1,19 @@
+# Galaxy Tab S9 series (same device as run 1), M1 debug APK run 2: patches/proot 0001-0004,
+# PROOT_BURROW_RESET_SIGNALS=1. In-app Logs, *Run probes* (tail as reported).
+G accept-interrupt check: ok (EINTR)
+G accept-restart check (SA_RESTART): ok (restarted, accepted)
+G signal-race check (200 runs): ok (0 held back)
+G summary: 110 blocked syscalls, 110 handled, 0 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 0 skipped
+R exit 0 after 13026 ms
+G {"n":5000,"op":"stat","p50_us":124.6,"p99_us":196.3}
+G {"n":5000,"op":"open_close","p50_us":44.1,"p99_us":111.7}
+G {"n":5000,"op":"readlink","p50_us":126.4,"p99_us":210.4}
+G {"n":50,"op":"exec","p50_us":5207.7,"p99_us":7128.1}
+R probe hello [A, root]: PASS (exit 0, 23 ms)
+R probe exec-probe [A, root]: PASS (exit 0, 26 ms)
+R probe exec-probe [B, root]: FAIL (exit 182, 21 ms)
+R probe exec-probe-trace [B, root]: TRACE (exit 182, 12 ms)
+R probe sigsys-probe [A, root]: PASS (exit 0, 12954 ms)
+R probe sigsys-probe [A, user]: PASS (exit 0, 13026 ms)
+R probe burrow-bench [A, root]: PASS (exit 0, 1903 ms)
+R probes: 5/6 passed; failed: exec-probe[B]
