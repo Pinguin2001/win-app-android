@@ -1,0 +1,42 @@
+# CLAUDE.md: working rules for this repository
+
+This repo builds **Burrow**: an Android 15+ app that runs a full KDE Plasma 6 desktop. It uses an AVF microVM or proot backend and a native Wayland host compositor.
+**`SPEC.md` is the source of truth.** Read it fully before your first change in a session, and re-read the section you are implementing before starting it.
+
+## How to work
+1. **Milestones are sequential** (SPEC §11). Do not start Mn+1 work until Mn's acceptance criteria are met, or are explicitly marked "pending device check" in `docs/progress.md`. Exception: M0 spike prototypes may touch any area.
+2. **Spikes before dependent code.** If a task relies on an item marked `[SPIKE-n]` and its report in `docs/spikes/` is missing or not GO, do the spike first, or stop and ask.
+3. **Keep `docs/progress.md` current.** Update it in the same commit as the work: tick items and link evidence (test names, CI run, screenshot path). Never tick an acceptance criterion without evidence.
+4. **Deviating from the spec.** Write an ADR in `docs/adr/NNNN-title.md` (context, decision, consequences) and update `SPEC.md` in the same commit. Do not silently diverge.
+5. **No device in the cloud sandbox.** Verify on desktop Linux wherever possible: `burrow-devhost` plus a Debian container (SPEC §10.2). For anything that needs a phone, ship a test APK or test path and write precise manual steps in `docs/progress.md` under "Needs device check".
+6. Small, focused commits. Conventional prefixes (`feat:`, `fix:`, `build:`, `docs:`, `test:`, `spike:`).
+
+## Code conventions
+- **Kotlin:** UI and Android lifecycle only. Compose + Material 3, coroutines/Flow, no Java, no RxJava. Keep business logic in testable plain classes.
+- **Rust:** all native code (host and guest), in the single workspace under `/rust`. No `unsafe` outside FFI/NDK modules, each with a `// SAFETY:` comment. `clippy -D warnings`, `rustfmt`.
+- `burrow-compositor` MUST stay platform-agnostic (no `ndk`/`jni` imports) so it builds and tests on x86_64 Linux. Android-specific code goes in `burrow-android`.
+- **JNI surface:** keep it small. Batch high-rate input through a direct `ByteBuffer` ring, not per-event JNI calls.
+- **ELF:** every native artifact in the APK MUST be 16 KB page-aligned (`ci/check-elf-align.sh`).
+- **No network listeners.** IPC goes only through Unix sockets in app-private directories, or vsock.
+- Pin all dependency versions (`gradle/libs.versions.toml`, `Cargo.lock` committed, git submodules at fixed commits).
+
+## Commands
+Fill these in as each piece lands, and keep them accurate.
+```
+# Rust (host-side tests)
+cd rust && cargo fmt --check && cargo clippy --workspace -- -D warnings && cargo test --workspace
+# Rust (Android .so)
+cd rust && cargo ndk -t arm64-v8a -o ../android/native/src/main/jniLibs build --release -p burrow-android
+# Android
+cd android && ./gradlew lint testDebugUnitTest assembleDebug
+# Devhost integration test
+ci/devhost-plasma-test.sh
+# Rootfs
+rootfs/build.sh --arch arm64 --out out/rootfs   # needs qemu-user-static + binfmt
+```
+
+## Don'ts
+- Don't add VNC, RDP or X11-server-in-app fallbacks. They are a non-goal (SPEC §2.2).
+- Don't add analytics or telemetry SDKs.
+- Don't commit signing keys, the minisign secret key, or downloaded images.
+- Don't raise `minSdk` or lower `targetSdk` without an ADR.
