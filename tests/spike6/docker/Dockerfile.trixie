@@ -1,0 +1,7 @@
+FROM debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    kwin-wayland kwin-wayland-backend-wayland sway grim wayland-utils foot \
+    dbus dbus-x11 qdbus-qt6 libkf6config-bin kscreen plasma-workspace \
+    fonts-dejavu-core python3 procps imagemagick xwayland ca-certificates \
+ || apt-get install -y --no-install-recommends kwin-wayland sway grim wayland-utils foot dbus qdbus-qt6 python3 procps imagemagick xwayland

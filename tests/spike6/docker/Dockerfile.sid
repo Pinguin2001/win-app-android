@@ -1,0 +1,3 @@
+FROM debian:sid
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends kwin-wayland sway grim wayland-utils foot dbus libkscreen-bin qt6-wayland procps python3

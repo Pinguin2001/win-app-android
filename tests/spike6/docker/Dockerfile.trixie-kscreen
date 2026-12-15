@@ -1,0 +1,2 @@
+FROM burrow-spike6
+RUN apt-get update && apt-get install -y --no-install-recommends libkscreen-bin qt6-wayland

@@ -1,0 +1,3 @@
+ELF files scanned: 3054
+min PT_LOAD alignment histogram: 0x10000: 3054
+packages with ELF files aligned below 0x4000: 0

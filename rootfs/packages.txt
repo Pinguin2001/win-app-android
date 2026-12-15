@@ -1,0 +1,29 @@
+# Burrow guest image package set (SPEC §6.5), installed with --no-install-recommends.
+# Draft from M0 / SPIKE-5; refined in M3.
+kwin-wayland
+plasma-workspace
+plasma-desktop
+plasma-mobile
+xwayland
+konsole
+dolphin
+kate
+systemsettings
+breeze
+pipewire
+pipewire-pulse
+wireplumber
+dbus
+dbus-user-session
+fonts-noto-core
+fonts-noto-color-emoji
+locales
+ca-certificates
+sudo
+apt
+xdg-utils
+libkscreen-bin
+qt6-wayland
+mesa-vulkan-drivers
+libgl1-mesa-dri
+libegl1

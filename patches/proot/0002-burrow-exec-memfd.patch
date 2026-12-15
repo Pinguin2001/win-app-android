@@ -1,0 +1,382 @@
+From 5589a11f1dc70e757db6a149afa204cba61d5092 Mon Sep 17 00:00:00 2001
+From: burrow <burrow@localhost>
+Date: Tue, 15 Dec 2026 15:58:11 +0000
+Subject: [PATCH] burrow: exec Strategy B - serve ELF files from sealed memfd
+ copies
+
+When PROOT_BURROW_EXEC_MEMFD=1, read-only opens of ELF files are
+redirected to /proc/<proot>/fd/<memfd>, a sealed copy cached by
+(dev, ino, size, mtime) and shared by all guest processes. Exec
+permission checks (proot's own and the guest's access/faccessat
+X_OK) use the file mode bits, so a mount or LSM that denies
+executable mappings of the rootfs no longer blocks execution
+(SPEC section 6.3, SPIKE-1).
+---
+ src/GNUmakefile                 |   1 +
+ src/execve/enter.c              |   3 +-
+ src/syscall/burrow_exec_memfd.c | 245 ++++++++++++++++++++++++++++++++
+ src/syscall/burrow_exec_memfd.h |  18 +++
+ src/syscall/enter.c             |   9 ++
+ 5 files changed, 275 insertions(+), 1 deletion(-)
+ create mode 100644 src/syscall/burrow_exec_memfd.c
+ create mode 100644 src/syscall/burrow_exec_memfd.h
+
+diff --git a/src/GNUmakefile b/src/GNUmakefile
+index 687e659..fb2da6f 100644
+--- a/src/GNUmakefile
++++ b/src/GNUmakefile
+@@ -44,6 +44,7 @@ OBJECTS += \
+ 	syscall/syscall.o	\
+ 	syscall/chain.o		\
+ 	syscall/enter.o		\
++	syscall/burrow_exec_memfd.o \
+ 	syscall/exit.o		\
+ 	syscall/sysnum.o	\
+ 	syscall/socket.o	\
+diff --git a/src/execve/enter.c b/src/execve/enter.c
+index 496d014..b3e77c9 100644
+--- a/src/execve/enter.c
++++ b/src/execve/enter.c
+@@ -33,6 +33,7 @@
+ #include <assert.h>     /* assert(3), */
+ 
+ #include "execve/execve.h"
++#include "syscall/burrow_exec_memfd.h"
+ #include "execve/shebang.h"
+ #include "execve/aoxp.h"
+ #include "execve/ldso.h"
+@@ -146,7 +147,7 @@ int translate_and_check_exec(Tracee *tracee, char host_path[PATH_MAX], const cha
+ 		return -ENOENT;
+ 
+ 	status = access(host_path, X_OK);
+-	if (status < 0)
++	if (status < 0 && !burrow_exec_memfd_x_ok(host_path))
+ 		return -EACCES;
+ 
+ 	status = lstat(host_path, &statl);
+diff --git a/src/syscall/burrow_exec_memfd.c b/src/syscall/burrow_exec_memfd.c
+new file mode 100644
+index 0000000..c663e49
+--- /dev/null
++++ b/src/syscall/burrow_exec_memfd.c
+@@ -0,0 +1,245 @@
++/*
++ * Burrow exec Strategy B (SPEC §6.3, SPIKE-1).
++ *
++ * On Android an app may be denied executable mappings of files in its own data
++ * directory. When PROOT_BURROW_EXEC_MEMFD=1, every read-only open(2)/openat(2)
++ * of an ELF file in the guest is redirected to "/proc/<proot>/fd/<N>", where N
++ * is a sealed memfd copy of that file kept open by the tracer. The loader's
++ * open of the executable, ld.so's open of every shared library and dlopen()
++ * all go through here, so all executable mappings come from memfds.
++ *
++ * Copies are cached by (st_dev, st_ino, st_size, st_mtim): every guest process
++ * opens the same memfd, so page-cache pages are shared. A changed file (e.g.
++ * after apt upgrade) gets a new copy; stale copies are kept until exit (a
++ * bounded LRU is M7 work). Non-ELF files are cached as negative entries so
++ * each file is inspected once.
++ */
++#define _GNU_SOURCE
++#include <errno.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mman.h>
++#include <sys/resource.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++
++#include "syscall/burrow_exec_memfd.h"
++#include "syscall/syscall.h"
++#include "cli/note.h"
++
++#ifndef MFD_CLOEXEC
++#define MFD_CLOEXEC 0x0001U
++#define MFD_ALLOW_SEALING 0x0002U
++#endif
++#ifndef F_ADD_SEALS
++#define F_ADD_SEALS 1033
++#define F_SEAL_SEAL 0x0001
++#define F_SEAL_SHRINK 0x0002
++#define F_SEAL_GROW 0x0004
++#define F_SEAL_WRITE 0x0008
++#endif
++
++struct entry {
++	dev_t dev;
++	ino_t ino;
++	off_t size;
++	long mtime_sec;
++	long mtime_nsec;
++	int fd;		/* memfd, or -1 for "not an ELF file" */
++	int used;
++};
++
++static struct entry *table;
++static size_t table_size;
++static size_t table_used;
++static int enabled = -1;
++static unsigned long stat_copies, stat_bytes, stat_hits;
++
++static int is_enabled(void)
++{
++	if (enabled < 0) {
++		const char *env = getenv("PROOT_BURROW_EXEC_MEMFD");
++		struct rlimit rl;
++
++		enabled = (env != NULL && strcmp(env, "1") == 0);
++		/* Keep one descriptor per cached file: raise the soft limit. */
++		if (enabled && getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur < rl.rlim_max) {
++			rl.rlim_cur = rl.rlim_max;
++			(void) setrlimit(RLIMIT_NOFILE, &rl);
++		}
++	}
++	return enabled;
++}
++
++static size_t hash(const struct stat *st)
++{
++	unsigned long long h = (unsigned long long) st->st_ino * 0x9E3779B97F4A7C15ULL;
++	h ^= (unsigned long long) st->st_dev + ((unsigned long long) st->st_mtim.tv_nsec << 7);
++	return (size_t) (h ^ (h >> 29));
++}
++
++static struct entry *lookup(const struct stat *st, int *found)
++{
++	size_t i, slot;
++
++	if (table_used * 2 >= table_size) {
++		size_t old_size = table_size;
++		struct entry *old = table;
++
++		table_size = old_size ? old_size * 2 : 1024;
++		table = calloc(table_size, sizeof(*table));
++		if (table == NULL) {
++			table = old;
++			table_size = old_size;
++			return NULL;
++		}
++		table_used = 0;
++		for (i = 0; i < old_size; i++) {
++			if (!old[i].used)
++				continue;
++			for (slot = (size_t) (old[i].ino * 0x9E3779B97F4A7C15ULL) % table_size; table[slot].used;
++			     slot = (slot + 1) % table_size)
++				;
++			table[slot] = old[i];
++			table_used++;
++		}
++		free(old);
++	}
++
++	for (i = 0, slot = hash(st) % table_size; i < table_size; i++, slot = (slot + 1) % table_size) {
++		struct entry *e = &table[slot];
++		if (!e->used) {
++			*found = 0;
++			return e;
++		}
++		if (e->dev == st->st_dev && e->ino == st->st_ino && e->size == st->st_size
++		    && e->mtime_sec == st->st_mtim.tv_sec && e->mtime_nsec == st->st_mtim.tv_nsec) {
++			*found = 1;
++			return e;
++		}
++	}
++	return NULL;
++}
++
++/* Copy HOST_PATH into a new sealed memfd. Returns the fd, -1 if not ELF, -2 on error. */
++static int make_memfd(const char *host_path, const struct stat *st)
++{
++	char name[64];
++	char magic[4];
++	const char *base = strrchr(host_path, '/');
++	int src, mfd;
++	off_t copied = 0;
++
++	src = open(host_path, O_RDONLY | O_CLOEXEC);
++	if (src < 0)
++		return -2;
++	if (pread(src, magic, sizeof(magic), 0) != (ssize_t) sizeof(magic) || memcmp(magic, "\177ELF", 4) != 0) {
++		close(src);
++		return -1;
++	}
++
++	snprintf(name, sizeof(name), "burrow:%s", base != NULL ? base + 1 : host_path);
++	mfd = (int) syscall(SYS_memfd_create, name, MFD_CLOEXEC | MFD_ALLOW_SEALING);
++	if (mfd < 0) {
++		close(src);
++		return -2;
++	}
++
++	while (copied < st->st_size) {
++		ssize_t n = copy_file_range(src, NULL, mfd, NULL, (size_t) (st->st_size - copied), 0);
++		if (n <= 0) {
++			/* Fallback for kernels/filesystems without copy_file_range to memfd. */
++			char buf[1 << 16];
++			ssize_t r = pread(src, buf, sizeof(buf), copied);
++			if (r <= 0 || pwrite(mfd, buf, (size_t) r, copied) != r)
++				break;
++			n = r;
++		}
++		copied += n;
++	}
++	close(src);
++	if (copied != st->st_size) {
++		close(mfd);
++		return -2;
++	}
++	(void) fcntl(mfd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL);
++	stat_copies++;
++	stat_bytes += (unsigned long) st->st_size;
++	return mfd;
++}
++
++int burrow_exec_memfd_substitute(Tracee *tracee, Reg reg, word_t flags)
++{
++	char host_path[PATH_MAX];
++	char proc_path[64];
++	struct stat st;
++	struct entry *e;
++	int found = 0;
++	int fd;
++
++	if (!is_enabled())
++		return 0;
++	if ((flags & O_ACCMODE) != O_RDONLY || (flags & (O_PATH | O_DIRECTORY | O_CREAT | O_TRUNC)) != 0)
++		return 0;
++	if (get_sysarg_path(tracee, host_path, reg) < 0 || host_path[0] != '/')
++		return 0;
++	if (stat(host_path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 64)
++		return 0;
++
++	e = lookup(&st, &found);
++	if (e == NULL)
++		return 0;
++	if (found) {
++		fd = e->fd;
++		if (fd >= 0)
++			stat_hits++;
++	} else {
++		fd = make_memfd(host_path, &st);
++		if (fd == -2)
++			return 0; /* leave the open alone; Strategy A behavior */
++		e->used = 1;
++		e->dev = st.st_dev;
++		e->ino = st.st_ino;
++		e->size = st.st_size;
++		e->mtime_sec = st.st_mtim.tv_sec;
++		e->mtime_nsec = st.st_mtim.tv_nsec;
++		e->fd = fd;
++		table_used++;
++		if (fd >= 0)
++			VERBOSE(tracee, 2, "burrow-memfd: copied %s (%ld bytes), %lu files / %lu bytes cached",
++				host_path, (long) st.st_size, stat_copies, stat_bytes);
++	}
++	if (fd < 0)
++		return 0;
++
++	snprintf(proc_path, sizeof(proc_path), "/proc/%d/fd/%d", (int) getpid(), fd);
++	return set_sysarg_path(tracee, proc_path, reg);
++}
++
++int burrow_exec_memfd_x_ok(const char *host_path)
++{
++	struct stat st;
++
++	if (!is_enabled() || stat(host_path, &st) != 0 || !S_ISREG(st.st_mode))
++		return 0;
++	return (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) != 0;
++}
++
++void burrow_exec_memfd_fix_access(Tracee *tracee, Reg path_reg, Reg mode_reg)
++{
++	char host_path[PATH_MAX];
++	word_t mode;
++
++	if (!is_enabled())
++		return;
++	mode = peek_reg(tracee, CURRENT, mode_reg);
++	if ((mode & X_OK) == 0)
++		return;
++	if (get_sysarg_path(tracee, host_path, path_reg) < 0 || !burrow_exec_memfd_x_ok(host_path))
++		return;
++	mode &= ~(word_t) X_OK;
++	poke_reg(tracee, mode_reg, mode == 0 ? F_OK : mode);
++}
+diff --git a/src/syscall/burrow_exec_memfd.h b/src/syscall/burrow_exec_memfd.h
+new file mode 100644
+index 0000000..23daca2
+--- /dev/null
++++ b/src/syscall/burrow_exec_memfd.h
+@@ -0,0 +1,18 @@
++/* Burrow exec Strategy B (SPEC §6.3): serve ELF files from sealed memfd copies. */
++#ifndef BURROW_EXEC_MEMFD_H
++#define BURROW_EXEC_MEMFD_H
++
++#include "tracee/tracee.h"
++#include "tracee/reg.h"
++
++/* Call after an open(2)/openat(2) path argument in REG was translated to a host path. */
++extern int burrow_exec_memfd_substitute(Tracee *tracee, Reg reg, word_t flags);
++
++/* Strategy B: is HOST_PATH executable by its mode bits (mount/LSM exec denial ignored)? */
++extern int burrow_exec_memfd_x_ok(const char *host_path);
++
++/* Strategy B: for access(2)/faccessat(2) with X_OK on a regular file whose mode has an
++ * exec bit, drop X_OK so a noexec/LSM denial doesn't hide that the file is runnable. */
++extern void burrow_exec_memfd_fix_access(Tracee *tracee, Reg path_reg, Reg mode_reg);
++
++#endif /* BURROW_EXEC_MEMFD_H */
+diff --git a/src/syscall/enter.c b/src/syscall/enter.c
+index c46b6bc..4fce0cb 100644
+--- a/src/syscall/enter.c
++++ b/src/syscall/enter.c
+@@ -65,6 +65,7 @@
+ 
+ #include "cli/note.h"
+ #include "syscall/syscall.h"
++#include "syscall/burrow_exec_memfd.h"
+ #include "syscall/sysnum.h"
+ #include "syscall/socket.h"
+ #include "ptrace/ptrace.h"
+@@ -3317,6 +3318,8 @@ int translate_syscall_enter(Tracee *tracee)
+ 	case PR_utime:
+ 	case PR_utimes:
+ 		status = translate_sysarg(tracee, SYSARG_1, REGULAR);
++		if (status >= 0 && syscall_number == PR_access)
++			burrow_exec_memfd_fix_access(tracee, SYSARG_1, SYSARG_2);
+ 		break;
+ 
+ 	/* The kernel never changes the root of a tracee: PRoot emulates
+@@ -3491,6 +3494,8 @@ int translate_syscall_enter(Tracee *tracee)
+ 					     (flags & O_PATH) != 0);
+ 		if (status >= 0)
+ 			maybe_redirect_userns_file(tracee, SYSARG_1, flags);
++		if (status >= 0)
++			status = burrow_exec_memfd_substitute(tracee, SYSARG_1, flags);
+ 		break;
+ 
+ 	case PR_fchownat:
+@@ -3535,6 +3540,8 @@ int translate_syscall_enter(Tracee *tracee)
+ 					peek_reg(tracee, CURRENT, SYSARG_4));
+ 
+ 		status = translate_path2(tracee, dirfd, path, SYSARG_2, REGULAR);
++		if (status >= 0 && (syscall_number == PR_faccessat || syscall_number == PR_faccessat2))
++			burrow_exec_memfd_fix_access(tracee, SYSARG_2, SYSARG_3);
+ 		break;
+ 
+ 	case PR_inotify_add_watch:
+@@ -3655,6 +3662,8 @@ int translate_syscall_enter(Tracee *tracee)
+ 		status = translate_open_path(tracee, dirfd, path, SYSARG_2, flags, remember);
+ 		if (status >= 0)
+ 			maybe_redirect_userns_file(tracee, SYSARG_2, flags);
++		if (status >= 0)
++			status = burrow_exec_memfd_substitute(tracee, SYSARG_2, flags);
+ 		break;
+ 	}
+ 
+-- 
+2.43.0
+
