@@ -33,10 +33,14 @@
 
 | Plasma session | Debian KWin 6.7, QPainter | Arch KWin 6.8 patched, GL on llvmpipe | Arch KWin 6.8 patched, GL on Zink/lavapipe |
 |---|---|---|---|
-| native: ready, wall s (median) | 4.42 | 1.51 | 3.72 |
-| native: ready, CPU s (median) | 2.23 | 2.01 | 2.25 |
-| proot: ready, wall s (median) | 6.43 | 6.12 (3/5 ok) | 6.03 |
-| proot: ready, CPU s (median) | 4.22 | 4.32 (3/5 ok) | 4.37 |
+| native: ready, wall s (median) | 4.42 | 3.42 | 4.32 |
+| native: ready, CPU s (median) | 2.23 | 2.11 | 2.02 |
+| proot: ready, wall s (median) | 6.43 | 5.32 | 4.52 (3/5 ok) |
+| proot: ready, CPU s (median) | 4.22 | 4.16 | 4.11 (3/5 ok) |
 | fractional scale (1.5, 1.75) | 1.5:ok 1.75:ok | 1.5:ok 1.75:ok | 1.5:ok 1.75:ok |
-| steady scrolling Konsole: KWin CPU (% of a core, median) | 3 % | 18 % | 20 % |
-| &nbsp;&nbsp;host (sway, pixman) CPU | 0 % | 0 % | 0 % |
+| steady scrolling Konsole: KWin CPU (% of a core, median) | 3.2 % | 1.4 % | 1.2 % |
+| &nbsp;&nbsp;&nbsp;&nbsp;host (sway, pixman) CPU | 0.5 % | 1.7 % | 1.6 % |
+| &nbsp;&nbsp;same, overlays off (KWin composites + reads back) | — | 15.9 % | 19.9 % |
+| &nbsp;&nbsp;&nbsp;&nbsp;host (sway, pixman) CPU | — | 0.4 % | 0.3 % |
+| &nbsp;&nbsp;same, scale 1.5 | 4.8 % | 1.4 % | — |
+| &nbsp;&nbsp;&nbsp;&nbsp;host (sway, pixman) CPU | 0.3 % | 3.0 % | — |

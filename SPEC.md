@@ -681,12 +681,14 @@ Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO
 ### M2: Host compositor MVP
 - Compositor core, `wl_shm` path, Smithay xdg-shell, `wl_seat` with keyboard (hardware), pointer (absolute, with the system `PointerIcon` cursor) and touch (direct).
 - `ASurfaceControl` presenter with damage copy, Choreographer pacing, presentation feedback; GLES fallback presenter.
+- Subsurfaces, each on its own child `ASurfaceControl` (KWin's overlay layers, §6.6).
 - `burrow-devhost` (winit plus headless).
 
 **Acceptance:**
 - On both devices, `foot` and `weston-simple-shm` from the test rootfs render and take keyboard, mouse and touch input.
 - On devhost, protocol unit tests and a headless screenshot test with `foot` pass.
 - Rotation and freeform resize relayout `foot`.
+- `weston-subsurfaces` renders correctly, and each subsurface is its own `ASurfaceControl` (checked with `dumpsys SurfaceFlinger`).
 
 ### M3: Plasma on proot (Tier S)
 - Full image with Plasma and pre-built caches (§6.3.2 layer 1).
@@ -698,6 +700,7 @@ Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO
 - §10.2 steps 1–4 pass in CI.
 - On both devices, the panel appears (cold-start time recorded with the `burrow-bench` phase split).
 - Konsole, Dolphin, System Settings and an Xwayland app (`xeyes` or `xterm`) work.
+- A scrolling Konsole goes onto an overlay layer (ADR-0005 Stage A.2), and `burrow-bench` records KWin's steady CPU with overlays on and off.
 - `apt install` of a new package works.
 - Stop, restart and app-kill recovery work.
 

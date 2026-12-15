@@ -1,31 +1,41 @@
-# SPIKE-8: KWin GL under proot (Stage A done on desktop), zero copy on Adreno 740 (Stage B)
+# SPIKE-8: KWin GL under proot (Stages A and A.2 done on desktop), zero copy on Adreno 740 (Stage B)
 
 **Status:**
-- **Stage A: GO on desktop.** The device run is pending (Tab S9 with Zink/Turnip at M5; Pixel 9 with llvmpipe at M3).
+- **Stage A and A.2 (overlay layers): GO on desktop.** The device run is pending (Tab S9 with Zink/Turnip at M5; Pixel 9 with llvmpipe at M3).
 - **Stage B: OPEN, M5.**
 - Decision: [ADR-0005](../adr/0005-kwin-6.8-gl-without-render-node.md).
 
 ## Why this became urgent
 KWin 6.8 removed QPainter compositing. Its nested Wayland backend only offers OpenGL, and only with a linux-dmabuf host and a DRM render node or `/dev/udmabuf`. Unpatched 6.8 therefore cannot run inside an app at all ([bake-off](BAKEOFF-base-image.md)). Route (a) from the M0 plan, the KWin patch, is now needed for every tier, not just G2.
 
-## Stage A: surfaceless GL + damage-only readback (`patches/kwin/0001`)
-- About 320 lines on KWin 6.8.4. Enabled with `BURROW_KWIN_SURFACELESS=1`. Details are in ADR-0005.
+## Stage A: surfaceless GL + damage-only readback (`patches/kwin/0001`), Stage A.2: shm overlay layers (`0002`)
+- About 320 lines (0001) plus 110 lines (0002) on KWin 6.8.4. Enabled with `BURROW_KWIN_SURFACELESS=1`; overlays can be turned off with `BURROW_KWIN_SHM_OVERLAYS=0`. Details are in ADR-0005.
 - Build and test: `ci/build-kwin.sh` (Arch x86_64, the same package set as the bake-off). The host is headless sway with the pixman renderer, so it offers no linux-dmabuf, like Burrow's compositor.
 
-**Results (x86_64, evidence in [`evidence/bakeoff/`](evidence/bakeoff/), table in `summary.md`):**
+**Results (x86_64, evidence in [`evidence/bakeoff/`](evidence/bakeoff/), table in `summary.md`).** The KWin 6.8 columns include patch 0002 (overlay layers, on by default):
 
 | | Debian KWin 6.7, QPainter (old Tier S) | KWin 6.8 patched, GL on llvmpipe | KWin 6.8 patched, GL on Zink → lavapipe |
 |---|---|---|---|
 | Starts and composites | yes | **yes** (device logged: `llvmpipe`) | **yes** (device logged: `zink Vulkan 1.4`) |
 | Fractional scale 1.5 / 1.75, rotation, freeform | ok | **ok** | **ok** |
-| Plasma start, native: CPU (median of 5) | 2.23 s | **2.01 s** | 2.25 s |
-| Plasma start, proot: CPU (median) | 4.22 s | 4.32 s (2 of 5 runs hit the proot busy loop, finding 3) | 4.37 s |
-| Steady scrolling Konsole: KWin CPU (median of 3) | **3 %** of a core | 18 % (32 % before the repaint fix) | 20 % |
+| Plasma start, native: CPU (median of 5) | 2.23 s | **2.11 s** | **2.02 s** |
+| Plasma start, proot: CPU (median of 5) | 4.22 s | **4.16 s** | 4.11 s (2 of 5 runs hit the proot busy loop, finding 3) |
+| Steady scrolling Konsole: KWin CPU (median of 3, % of a core) | 3.2 % | **1.4 %** | **1.2 %** |
+| &nbsp;&nbsp;host CPU (sway, pixman) | 0.5 % | 1.7 % | 1.6 % |
+| &nbsp;&nbsp;overlays off (`BURROW_KWIN_SHM_OVERLAYS=0`): KWin | — | 15.9 % (32 % before the repaint fix) | 19.9 % |
+| &nbsp;&nbsp;overlays off: host | — | 0.4 % | 0.3 % |
+| Same at scale 1.5: KWin | 4.8 % | **1.4 %** | — |
+| &nbsp;&nbsp;host | 0.3 % | 3.0 % | — |
 
 - CPU is the reliable metric here. Wall time to "quiet" is bimodal (1.4 s or about 4 s, depending on when Plasma's background work settles); see the raw lines.
-- Startup costs the same in all three. Steady compositing on a CPU renderer costs about 6× QPainter's CPU. Per frame, the damaged area is uploaded, shaded and read back, where QPainter made one blit.
-  - On the Tab S9, Zink runs on Turnip: the shading is on the GPU, and the readback remains on the CPU until Stage B.
-  - On the Pixel 9 under proot (llvmpipe until M9), this is the cost to beat. Next lever: overlay layers (client shm buffers on host subsurfaces, composited by the hardware composer).
+- **Startup costs the same in all three.**
+- **Steady compositing without overlays** costs about 5–6× QPainter's CPU on a CPU renderer. Per frame, the damaged area is uploaded, shaded and read back, where QPainter made one blit.
+- **With overlay layers (Stage A.2, `patches/kwin/0002`)**, the scrolling window's own shm buffer goes to a host subsurface with the client's damage. KWin drops to about 1.3 %, below QPainter (3.2 %, 4.8 % at scale 1.5).
+  - The host's share grows (0.4 → 1.7 %, 3.0 % at scale 1.5) because sway's pixman renderer now composites and, at 1.5, scales that window. On Android this is the hardware composer's job (one child `ASurfaceControl` per subsurface, SPEC §6.6), so the host CPU cost is the damage copy only.
+  - Verified visually: the Konsole on its layer ([`steady-overlay-konsole-gl-zink.png`](evidence/bakeoff/steady-overlay-konsole-gl-zink.png)), the switch back to composited when scrolling stops, and scale 1.5, where the layer carries the client's native 1200×786 buffer 1:1 in device pixels.
+  - Visible tradeoff: square window corners while on a layer (ADR-0005).
+  - On the Tab S9, Zink runs on Turnip: the remaining non-overlay shading is on the GPU, and the readback remains on the CPU until Stage B.
+- `ci/build-kwin.sh test` gates this: it fails unless overlays at least halve KWin's steady CPU on llvmpipe.
 
 Screenshots:
 - Konsole with Breeze decorations and shadows, composited by Zink and read back ([`konsole-kwin68-gl-zink.png`](evidence/bakeoff/konsole-kwin68-gl-zink.png));

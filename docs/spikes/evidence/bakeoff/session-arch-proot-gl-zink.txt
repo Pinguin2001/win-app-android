@@ -1,14 +1,14 @@
 # arch proot plasma-gl-zink, kwin present, host wayland-1
-{"label": "warmup", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 7.73, "cpu_s": 6.91}
-{"label": "run1", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 3.21, "cpu_s": 4.04}
-{"label": "run2", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 3.52, "cpu_s": 4.04}
-{"label": "run3", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 6.23, "cpu_s": 4.71}
-{"label": "run4", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 6.03, "cpu_s": 4.66}
-{"label": "run5", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 7.33, "cpu_s": 4.37}
+{"label": "warmup", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 6.82, "cpu_s": 6.42}
+{"label": "run1", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 4.52, "cpu_s": 4.11}
+{"label": "run2", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 6.63, "cpu_s": 4.12}
+{"label": "run3", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "timeout": true, "cpu_s_at_timeout": 272.85}
+{"label": "run4", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 3.72, "cpu_s": 3.94}
+{"label": "run5", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "timeout": true, "cpu_s_at_timeout": 272.52}
 ## plasma.log tail
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
 kpipewire_logging: error: "Failed to connect to PipeWire" 0
 received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
 ## kwin.log (compositing)

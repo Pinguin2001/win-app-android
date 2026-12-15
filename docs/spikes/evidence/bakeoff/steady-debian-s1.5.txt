@@ -1,0 +1,3 @@
+{"run": 1, "kwin_cpu_pct": 4.9, "host_cpu_pct": 0.3}
+{"run": 2, "kwin_cpu_pct": 4.8, "host_cpu_pct": 0.3}
+{"run": 3, "kwin_cpu_pct": 4.7, "host_cpu_pct": 0.3}

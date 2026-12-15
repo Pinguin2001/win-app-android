@@ -1,16 +1,16 @@
 # arch native plasma-gl-zink, kwin present, host wayland-1
-{"label": "warmup", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 2.61, "cpu_s": 3.19}
-{"label": "run1", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.52, "cpu_s": 2.25}
-{"label": "run2", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 3.72, "cpu_s": 2.28}
-{"label": "run3", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 1.51, "cpu_s": 2.11}
-{"label": "run4", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 1.41, "cpu_s": 2.03}
-{"label": "run5", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.32, "cpu_s": 2.35}
+{"label": "warmup", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 2.21, "cpu_s": 2.71}
+{"label": "run1", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.42, "cpu_s": 2.23}
+{"label": "run2", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 1.41, "cpu_s": 1.98}
+{"label": "run3", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.52, "cpu_s": 2.17}
+{"label": "run4", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.32, "cpu_s": 2.02}
+{"label": "run5", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 1.31, "cpu_s": 1.83}
 ## plasma.log tail
 kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
 kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
 kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-kpipewire_logging: error: "Failed to connect to PipeWire" 0
-received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
 ## kwin.log (compositing)
 kwin_wayland_backend: xdg_toplevel_icon_manager_v1 isn't supported by the host compositor
 kwin_wayland_backend: Rendering on the surfaceless device "zink Vulkan 1.4" with shm readback
