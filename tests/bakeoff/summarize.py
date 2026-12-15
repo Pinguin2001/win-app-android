@@ -87,3 +87,41 @@ def workload(title, prefix, sysfile, needs_qpainter):
 
 workload("Plasma session (nested KWin + plasmashell)", "session", "syscalls-{d}.txt", True)
 workload("Apps (Konsole + Dolphin + Kate on the host, no KWin)", "apps", "apps-syscalls-{d}.txt", False)
+
+# Patched KWin 6.8 (ci/build-kwin.sh, ADR-0005) against the Debian 6.7 QPainter baseline.
+cols = [("Debian KWin 6.7, QPainter", "session-debian-{m}.txt", "scale-debian.txt"),
+        ("Arch KWin 6.8 patched, GL on llvmpipe", "session-arch-{m}-gl-llvmpipe.txt", "scale-arch-gl-llvmpipe.txt"),
+        ("Arch KWin 6.8 patched, GL on Zink/lavapipe", "session-arch-{m}-gl-zink.txt", "scale-arch-gl-zink.txt")]
+if any((res / c[1].format(m="native")).exists() for c in cols[1:]):
+    def runs_f(name):
+        p = res / name
+        if not p.exists(): return []
+        return [j for j in (json.loads(l) for l in p.read_text().splitlines() if l.startswith("{"))
+                if j.get("label", "").startswith("run")]
+    print("\n| Plasma session | " + " | ".join(c[0] for c in cols) + " |\n|---|" + "---|" * len(cols))
+    for m in ("native", "proot"):
+        for key, label in (("ready_s", "ready, wall s"), ("cpu_s", "ready, CPU s")):
+            vals = []
+            for c in cols:
+                r = runs_f(c[1].format(m=m)); xs = [j[key] for j in r if key in j]
+                vals.append(f(med(xs)) + ("" if r and len(xs) == len(r) else f" ({len(xs)}/{len(r)} ok)"))
+            print(f"| {m}: {label} (median of 3) | " + " | ".join(vals) + " |")
+    def scale_f(name):
+        p = res / name
+        if not p.exists(): return "—"
+        t = p.read_text(); out = []
+        for blk in t.split("##### ")[1:]:
+            S = float(re.search(r"S=([\d.]+)", blk).group(1))
+            m_ = re.search(r"start .*?width: (\d+) px.*?logical_width: (\d+)", blk)
+            good = bool(m_) and "kwin alive" in blk and abs(int(m_.group(1)) / S - int(m_.group(2))) <= 1 and int(m_.group(1)) >= 2550
+            out.append(f"{S}:{'ok' if good else 'FAIL'}")
+        return " ".join(out)
+    print("| fractional scale (1.5, 1.75) | " + " | ".join(scale_f(c[2]) for c in cols) + " |")
+    def steady_f(name, key):
+        p = res / name
+        if not p.exists(): return "—"
+        xs = [json.loads(l)[key] for l in p.read_text().splitlines() if l.startswith("{")]
+        return f"{med(xs):.0f} %" if xs else "—"
+    sfiles = ["steady-debian.txt", "steady-arch-gl-llvmpipe.txt", "steady-arch-gl-zink.txt"]
+    print("| steady scrolling Konsole: KWin CPU (% of a core, median of 3) | " + " | ".join(steady_f(n, "kwin_cpu_pct") for n in sfiles) + " |")
+    print("| &nbsp;&nbsp;host (sway, pixman) CPU | " + " | ".join(steady_f(n, "host_cpu_pct") for n in sfiles) + " |")

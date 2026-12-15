@@ -18,23 +18,26 @@ host=$(basename "$(ls $XDG_RUNTIME_DIR/wayland-? | head -1)")
 if [ "$mode" != proot ]; then
   mount --rbind /dev $R/dev && mount --bind /proc $R/proc && mount --bind /sys $R/sys && mount --bind /tmp $R/tmp
 fi
-inner='mkdir -p "$HOME"; exec dbus-run-session -- sh -c "kwin_wayland --socket kwin-0 --no-lockscreen >/tmp/kwin.log 2>&1 &
+# A killed session leaves QLockFiles (e.g. KUserFeedback's) whose PID a new session can reuse;
+# QLockFile then waits forever. Burrow's session-start must clear them the same way (M3).
+inner='mkdir -p "$HOME"; rm -f "$HOME"/.local/state/*.lock; exec dbus-run-session -- sh -c "kwin_wayland --socket kwin-0 --no-lockscreen >/tmp/kwin.log 2>&1 &
   i=0; while [ ! -S /tmp/xdg/kwin-0 ] && [ \$i -lt 600 ]; do sleep 0.1; i=\$((i+1)); done
   touch /tmp/marker.plasma; WAYLAND_DISPLAY=kwin-0 QT_QPA_PLATFORM=wayland exec plasmashell >/tmp/plasma.log 2>&1"'
 if [ "${WORKLOAD:-plasma}" = apps ]; then
-  inner='mkdir -p "$HOME"; exec dbus-run-session -- sh -c "touch /tmp/marker.plasma; export QT_QPA_PLATFORM=wayland; konsole & dolphin & kate & wait"'
+  inner='mkdir -p "$HOME"; rm -f "$HOME"/.local/state/*.lock; exec dbus-run-session -- sh -c "touch /tmp/marker.plasma; export QT_QPA_PLATFORM=wayland; konsole & dolphin & kate & wait"'
 fi
 genv=(env -i HOME=/root/bake USER=root XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=$host
       PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin LANG=C.UTF-8 XDG_SESSION_TYPE=wayland
-      XDG_CURRENT_DESKTOP=KDE QT_QUICK_BACKEND=software)
+      XDG_CURRENT_DESKTOP=KDE QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1)
 # KWIN_GL=llvmpipe|zink: OpenGL compositing on the Burrow-patched KWin (patches/kwin), surfaceless
 # EGL + shm readback, the way it runs in the app. Unset: QPainter, which only KWin <= 6.7 has.
 case "${KWIN_GL:-}" in
   "") genv+=(KWIN_COMPOSE=Q) ;;
   llvmpipe) genv+=(BURROW_KWIN_SURFACELESS=1 GALLIUM_DRIVER=llvmpipe) ;;
-  zink) genv+=(BURROW_KWIN_SURFACELESS=1 MESA_LOADER_DRIVER_OVERRIDE=zink) ;;
+  zink) genv+=(BURROW_KWIN_SURFACELESS=1 GALLIUM_DRIVER=zink LIBGL_ALWAYS_SOFTWARE=1) ;;  # the latter lets Zink use lavapipe (CPU)
   *) echo "bad KWIN_GL $KWIN_GL"; exit 2 ;;
 esac
+[ -n "${KWIN_GL:-}" ] && genv+=("QT_LOGGING_RULES=kwin_wayland_backend.info=true")  # logs the GL device used
 tag=${WORKLOAD:-plasma}${KWIN_GL:+-gl-$KWIN_GL}
 case $mode in
   native) cmd=("${genv[@]}" chroot $R /bin/sh -c "$inner") ;;
@@ -59,4 +62,4 @@ for r in $(seq "$n"); do
   python3 /opt/bake/measure.py --root $R --timeout 180 --label run$r $shot -- "${cmd[@]}"
 done
 echo "## plasma.log tail"; tail -5 /tmp/plasma.log
-[ -n "${KWIN_GL:-}" ] && { echo "## kwin.log (compositing)"; grep -iE "surfaceless|readback|OpenGL|compositor|renderer|quit" /tmp/kwin.log | head -12; }
+[ -n "${KWIN_GL:-}" ] && { echo "## kwin.log (compositing)"; grep -iE "surfaceless|readback|OpenGL|compositor|renderer|quit|crit|fail|error" /tmp/kwin.log | grep -viE "cursor|pipewire|real time" | head -20; }

@@ -319,7 +319,7 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 - **Transports**
   - Control channel: vsock port 5000 (`VirtualMachine.connectVsock`).
   - **Display, preferred:** virtio-gpu with a cross-domain/Wayland context, if AVF exposes GPU or display devices to custom VMs. KWin then gets a real DRM render node and runs its OpenGL backend. **[SPIKE-4]**
-  - **Display, fallback:** **waypipe** (Rust, v0.10+) over vsock. `waypipe server` runs in the guest and `waypipe client` is cross-compiled into the host `.so` and connected to the host compositor. Use `--compress lz4` and damage-only transfers. KWin uses QPainter (Tier S) inside the VM in this mode.
+  - **Display, fallback:** **waypipe** (Rust, v0.10+) over vsock. `waypipe server` runs in the guest and `waypipe client` is cross-compiled into the host `.so` and connected to the host compositor. Use `--compress lz4` and damage-only transfers. KWin uses Tier S (llvmpipe, surfaceless + readback, ADR-0005) inside the VM in this mode.
   - Audio: through the agent (§6.10).
 - **Networking.** Custom VMs may have no NIC. The default is a **user-mode network over vsock**: a guest `tap0` is bridged to a vsock stream, and the host runs `libslirp` (BSD-3) built with the NDK, so outbound connections become ordinary app sockets. DNS is handled by slirp.
 - **File sharing.** Use virtiofs if available. Otherwise use the agent's SFTP-over-vsock bridge for `/mnt/android` (optional, after v1).
@@ -367,7 +367,7 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 - **Buffers**
   - `wl_shm`: memfd-backed pools, mapped once. On commit, copy only the **damaged rectangles** into a triple-buffered AHB swapchain (usage `CPU_WRITE_OFTEN | GPU_SAMPLED_IMAGE | COMPOSER_OVERLAY`) using `AHardwareBuffer_lock` and NEON memcpy, then present.
     - Formats: `ARGB8888` and `XRGB8888`, matching `AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM` / `R8G8B8X8` with a swizzle.
-    - If the swizzle is needed, use a cheap NEON BGRA→RGBA pass or ask clients for ABGR8888 first; Pixman/KWin QPainter supports both, and we prefer `ABGR8888` to avoid swizzling.
+    - If the swizzle is needed, use a cheap NEON BGRA→RGBA pass or ask clients for ABGR8888 first; the KWin readback path (ADR-0005) writes either without a swizzle, and we prefer `ABGR8888` to avoid swizzling.
   - `zwp_linux_dmabuf_v1` (v4 with feedback): **only** in Tiers G1 and G2 (§6.7).
 - **Presenter (`ASurfaceControl`)**
   - Create a child `ASurfaceControl` from the `SurfaceView`'s `ANativeWindow` (`ASurfaceControl_createFromWindow`). Layers: `content` (KWin output) and `cursor` (when a hardware or relative pointer is active).
@@ -384,14 +384,14 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 
 | Tier | KWin compositing | Client rendering | Host import | Applies to |
 |---|---|---|---|---|
-| **S: Software** (baseline, MUST work everywhere) | QPainter (`KWIN_COMPOSE=Q`), wl_shm to the host | llvmpipe GL / lavapipe Vulkan (`LP_NUM_THREADS` = big+mid cores); Qt Quick backend chosen per benchmark (`software` vs llvmpipe GL) | shm damage-copy into AHB | proot on all GPUs; AVF without virtio-gpu |
-| **G1: Accelerated clients** | QPainter | **Adreno:** Turnip (KGSL) + Zink. **Others:** Venus over `vtest` to a host-side `virglrenderer` running on Android Vulkan. Frames are read back into shm. | shm | proot, when it measurably beats S **[SPIKE-7]** |
+| **S: Software** (baseline, MUST work everywhere) | KWin OpenGL on llvmpipe, surfaceless EGL, damage-only readback to wl_shm (Burrow KWin patch, ADR-0005) | llvmpipe GL / lavapipe Vulkan (`LP_NUM_THREADS` = big+mid cores); Qt Quick backend chosen per benchmark (`software` vs llvmpipe GL) | shm damage-copy into AHB | proot on all GPUs; AVF without virtio-gpu |
+| **G1: Accelerated compositing** | KWin OpenGL on Zink (Turnip on Adreno; Venus elsewhere), surfaceless EGL, damage-only readback to wl_shm (ADR-0005 Stage A) | **Adreno:** Turnip (KGSL) + Zink. **Others:** Venus over `vtest` to a host-side `virglrenderer` running on Android Vulkan. Frames are read back into shm. | shm | proot, when it measurably beats S **[SPIKE-7]** |
 | **G2: Zero-copy GPU** | KWin OpenGL (EGL on Zink/Turnip, or on virtio-gpu in AVF) | GPU, with dmabuf between clients and KWin | **AHB-backed dmabufs** imported zero-copy, or virtio-gpu blob resources | AVF with virtio-gpu; proot + Adreno only via a patched KWin path **[SPIKE-8]** |
 
 Notes:
-- **Why G2 is hard under proot.** KWin's nested `wayland` backend only enables OpenGL when the host advertises `linux-dmabuf` *and* `DrmDevice::open(mainDevice)` succeeds. Otherwise it falls back to QPainter (confirmed in KWin 6.3 `wayland_backend.cpp`). Android apps cannot open DRM render nodes. The proot G2 route is therefore one of these:
-  - (a) a small KWin patch carried in Burrow's apt repo that, behind an env var, allocates its output buffers through a host protocol `burrow_hwbuffer_v1` (host-allocated AHBs whose dmabuf fds are imported into Turnip through `VK_EXT_external_memory_dma_buf`) and uses EGL surfaceless/Zink;
-  - (b) a GBM backend shim. Whichever the spike shows is smaller wins.
+- **KWin needs a patch under proot (ADR-0005).** KWin's nested `wayland` backend only enables OpenGL when the host advertises `linux-dmabuf` and KWin has a DRM render device or `/dev/udmabuf`. Android apps have neither. KWin ≤ 6.7 then fell back to QPainter, but **KWin 6.8 removed QPainter compositing** and quits instead (bake-off, [report](docs/spikes/BAKEOFF-base-image.md)). Burrow therefore carries a KWin patch (`patches/kwin/`, `BURROW_KWIN_SURFACELESS=1`):
+  - **Stage A (Tiers S and G1):** a `RenderDevice` on `EGL_PLATFORM_SURFACELESS_MESA`, so the Mesa driver is chosen by env. KWin renders each layer into one persistent texture (buffer age 1), and each wl_shm buffer receives a `glReadPixels` of only the region it missed. The cursor is a separate layer.
+  - **Stage B (G2, M5):** the layer buffers become host-allocated AHBs passed over `burrow_hwbuffer_v1` and imported as EGLImages on Zink/Turnip. The host presents them directly. This removes the readback.
 - **Per-device priorities:**
   - **Galaxy Tab S9 (Adreno 740):** G2 is the target and the default once it works (M5). Turnip supports a7xx with the KGSL kernel interface, which apps may open.
     - Start with **linear** AHBs for KWin's output (simplest import, no gralloc metadata).
@@ -876,7 +876,7 @@ Unit-test every entry.
 XDG_RUNTIME_DIR=/run/user/1000      XDG_SESSION_TYPE=wayland   XDG_CURRENT_DESKTOP=KDE
 WAYLAND_DISPLAY=burrow-0            # host socket, inside $XDG_RUNTIME_DIR
 BURROW_CONTROL=/run/user/1000/burrow/control.sock
-KWIN_COMPOSE=Q                      LIBGL_ALWAYS_SOFTWARE=1     GALLIUM_DRIVER=llvmpipe
+BURROW_KWIN_SURFACELESS=1           GALLIUM_DRIVER=llvmpipe     # Tier S; G1: GALLIUM_DRIVER=zink (ADR-0005)
 LP_NUM_THREADS=<big+mid cores>      QT_QUICK_BACKEND=<software|unset per SPIKE-7>
 PLASMA_USE_QT_SCALING=1
 GLIBC_TUNABLES=glibc.pthread.rseq=0 # rseq is blocked by Android's filter (SPIKE-2); avoids a trap per thread

@@ -1,0 +1,4 @@
+# The bake-off runner with the patched KWin installed over its Arch rootfs (same package set).
+FROM burrow-bake-runner
+COPY stage/ /rfs/arch/
+COPY session.sh measure.py scale.sh steady.sh /opt/bake/

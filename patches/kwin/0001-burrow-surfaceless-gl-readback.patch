@@ -1,0 +1,660 @@
+From 27cb134d822bb92cc7826bc34f6bdd91bcaa2030 Mon Sep 17 00:00:00 2001
+From: Burrow <burrow@invalid>
+Date: Tue, 15 Dec 2026 18:13:35 +0000
+Subject: [PATCH] Burrow: OpenGL compositing for the nested Wayland backend
+ without a render node
+
+KWin 6.8 dropped QPainter compositing. Its nested Wayland backend only offers
+OpenGL with a linux-dmabuf host and a DRM render device or /dev/udmabuf, which
+an Android app (proot) has neither of.
+
+With BURROW_KWIN_SURFACELESS=1:
+- GpuManager adds a RenderDevice on EGL_PLATFORM_SURFACELESS_MESA (Mesa picks
+  the driver: Zink on Turnip, Zink on Venus, llvmpipe) with an shm allocator.
+- The Wayland backend uses it when the host offers no usable dmabuf device.
+- Layers render into one GL texture; each shm buffer handed to the host is
+  filled by glReadPixels of only the region it has missed (ReadbackSwapchain).
+- linux-dmabuf is not advertised to clients for this device (no dev_t).
+- GpuManager runs without a udev monitor when uevent netlink is unavailable.
+
+Also fixes full repaints on every frame in the nested backend (any device):
+the primary layer gets a new ColorDescription object each frame, and the
+layers compared the shared_ptrs by address, so the damage journal was
+cleared every frame. Compare by value, and track the previous color even
+when the host has no color management.
+---
+ src/backends/wayland/wayland_backend.cpp     |  11 +-
+ src/backends/wayland/wayland_egl_backend.cpp | 191 ++++++++++++++++++-
+ src/backends/wayland/wayland_egl_backend.h   |  51 +++++
+ src/backends/wayland/wayland_layer.cpp       |   7 +-
+ src/backends/wayland/wayland_layer.h         |  10 +
+ src/core/gpumanager.cpp                      |  24 ++-
+ src/core/renderdevice.cpp                    |  34 ++++
+ src/core/renderdevice.h                      |  15 ++
+ src/core/shmgraphicsbufferallocator.cpp      |   2 +
+ src/opengl/eglbackend.cpp                    |  11 +-
+ 10 files changed, 347 insertions(+), 9 deletions(-)
+
+diff --git a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
+index f43f03d..eea1fc8 100644
+--- a/src/backends/wayland/wayland_backend.cpp
++++ b/src/backends/wayland/wayland_backend.cpp
+@@ -448,6 +448,15 @@ bool WaylandBackend::initialize()
+     if (WaylandClient::LinuxDmabufV1 *dmabuf = m_display->linuxDmabuf()) {
+         m_renderDevice = GpuManager::self()->compatibleRenderDevice(dmabuf->mainDevice());
+     }
++    if (!m_renderDevice) {
++        // Burrow: the host offers no usable linux-dmabuf device (an Android app). Render on
++        // the surfaceless device and hand the host shm copies (WaylandEglLayer readback).
++        RenderDevice *software = GpuManager::self()->softwareDevice();
++        if (software && software->isSurfaceless()) {
++            m_renderDevice = software;
++            qCInfo(KWIN_WAYLAND_BACKEND) << "Rendering on the surfaceless device" << software->name() << "with shm readback";
++        }
++    }
+ 
+     createOutputs();
+ 
+@@ -608,7 +617,7 @@ void WaylandBackend::togglePointerLock()
+ QList<CompositingType> WaylandBackend::supportedCompositors() const
+ {
+     QList<CompositingType> ret;
+-    if (m_display->linuxDmabuf() && m_renderDevice) {
++    if (m_renderDevice && (m_display->linuxDmabuf() || m_renderDevice->isSurfaceless())) {
+         ret.append(OpenGLCompositing);
+     }
+     return ret;
+diff --git a/src/backends/wayland/wayland_egl_backend.cpp b/src/backends/wayland/wayland_egl_backend.cpp
+index c47d685..0c411de 100644
+--- a/src/backends/wayland/wayland_egl_backend.cpp
++++ b/src/backends/wayland/wayland_egl_backend.cpp
+@@ -12,7 +12,11 @@
+ #include "core/drmdevice.h"
+ #include "core/gbmgraphicsbufferallocator.h"
+ #include "core/renderdevice.h"
++#include "core/graphicsbufferallocator.h"
++#include "opengl/eglcontext.h"
+ #include "opengl/eglswapchain.h"
++#include "opengl/glframebuffer.h"
++#include "opengl/gltexture.h"
+ #include "opengl/glrendertimequery.h"
+ #include "opengl/glutils.h"
+ #include "scene/surfaceitem_wayland.h"
+@@ -38,6 +42,121 @@ namespace Wayland
+ 
+ static const bool bufferAgeEnabled = qEnvironmentVariable("KWIN_USE_BUFFER_AGE") != QStringLiteral("0");
+ 
++// Burrow: at most this many shm buffers per layer; the host holds one, one is being filled,
++// one spare covers a host that releases late. More would only add memory and readback work.
++static constexpr size_t s_maxReadbackSlots = 3;
++
++std::unique_ptr<ReadbackSwapchain> ReadbackSwapchain::create(RenderDevice *device, const QSize &size, bool alpha)
++{
++    EglContext *context = EglContext::currentContext();
++    if (!context || size.isEmpty()) {
++        return nullptr;
++    }
++    auto ret = std::unique_ptr<ReadbackSwapchain>(new ReadbackSwapchain());
++    ret->m_allocator = device->allocator();
++    ret->m_size = size;
++    // Read back in the byte order the shm buffer has, so no pixel is touched twice:
++    // GL_BGRA bytes are DRM ARGB8888 / XRGB8888 on little endian, GL_RGBA bytes are ABGR8888.
++    const bool gles = context->openglVersionString().startsWith("OpenGL ES");
++    if (!gles || context->hasOpenglExtension("GL_EXT_read_format_bgra")) {
++        ret->m_readFormat = GL_BGRA;
++        ret->m_format = alpha ? DRM_FORMAT_ARGB8888 : DRM_FORMAT_XRGB8888;
++    } else {
++        ret->m_readFormat = GL_RGBA;
++        ret->m_format = alpha ? DRM_FORMAT_ABGR8888 : DRM_FORMAT_XBGR8888;
++    }
++    ret->m_texture = GLTexture::allocate(GL_RGBA8, size);
++    if (!ret->m_texture) {
++        return nullptr;
++    }
++    ret->m_framebuffer = std::make_unique<GLFramebuffer>(ret->m_texture.get());
++    if (!ret->m_framebuffer->valid()) {
++        return nullptr;
++    }
++    return ret;
++}
++
++ReadbackSwapchain::~ReadbackSwapchain()
++{
++    m_framebuffer.reset();
++    m_texture.reset();
++    for (Slot &slot : m_slots) {
++        slot.buffer->drop();
++    }
++}
++
++QSize ReadbackSwapchain::size() const
++{
++    return m_size;
++}
++
++GLFramebuffer *ReadbackSwapchain::framebuffer() const
++{
++    return m_framebuffer.get();
++}
++
++int ReadbackSwapchain::age() const
++{
++    return m_age;
++}
++
++GraphicsBuffer *ReadbackSwapchain::present(const Region &renderedBufferRegion)
++{
++    const Rect bounds(QPoint(), m_size);
++    for (Slot &slot : m_slots) {
++        slot.stale = slot.stale | (renderedBufferRegion & bounds);
++    }
++    m_age = 1;
++
++    auto it = std::ranges::find_if(m_slots, [](const Slot &slot) {
++        return !slot.buffer->isReferenced();
++    });
++    if (it == m_slots.end()) {
++        if (m_slots.size() >= s_maxReadbackSlots) {
++            qCWarning(KWIN_WAYLAND_BACKEND) << "The host holds every readback buffer, dropping a frame";
++            return nullptr;
++        }
++        GraphicsBuffer *buffer = m_allocator->allocate(GraphicsBufferOptions{
++            .size = m_size,
++            .format = m_format,
++            .modifiers = {DRM_FORMAT_MOD_LINEAR},
++            .software = true,
++        });
++        if (!buffer) {
++            qCWarning(KWIN_WAYLAND_BACKEND) << "Failed to allocate a readback buffer";
++            return nullptr;
++        }
++        m_slots.push_back(Slot{.buffer = buffer, .stale = Region(bounds)});
++        it = m_slots.end() - 1;
++    }
++
++    const GraphicsBuffer::Map map = it->buffer->map(GraphicsBuffer::Write);
++    if (!map.data) {
++        return nullptr;
++    }
++    // Memory row 0 of the buffer is row 0 of the texture (the content transform includes the
++    // y flip, exactly as for a dmabuf), so buffer coordinates are read framebuffer coordinates.
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_framebuffer->handle());
++    glPixelStorei(GL_PACK_ALIGNMENT, 4);
++    glPixelStorei(GL_PACK_ROW_LENGTH, map.stride / 4);
++    for (const Rect &rect : (it->stale & bounds).rects()) {
++        auto *dst = static_cast<uint8_t *>(map.data) + size_t(rect.y()) * map.stride + size_t(rect.x()) * 4;
++        glReadPixels(rect.x(), rect.y(), rect.width(), rect.height(), m_readFormat, GL_UNSIGNED_BYTE, dst);
++    }
++    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
++    if (KWIN_WAYLAND_BACKEND().isDebugEnabled()) {
++        qint64 area = 0;
++        for (const Rect &rect : (it->stale & bounds).rects()) {
++            area += qint64(rect.width()) * rect.height();
++        }
++        qCDebug(KWIN_WAYLAND_BACKEND) << "readback" << m_size << "slot" << (it - m_slots.begin()) << "px" << area << "rendered" << renderedBufferRegion.boundingRect();
++    }
++    it->buffer->unmap();
++    it->stale = Region();
++    return it->buffer;
++}
++
+ WaylandEglLayer::WaylandEglLayer(WaylandOutput *output, WaylandEglBackend *backend, OutputLayerType type, int zpos)
+     : WaylandLayer(output, type, zpos)
+     , m_backend(backend)
+@@ -60,12 +179,15 @@ std::optional<OutputLayerBeginFrameInfo> WaylandEglLayer::beginFrame(OutputFrame
+         return std::nullopt;
+     }
+ 
+-    if (m_color != m_previousColor) {
++    if (!sameColorDescription(m_color, m_previousColor)) {
+         // need to force a full repaint
+         m_damageJournal.clear();
+     }
+ 
+     const QSize nativeSize = targetRect().size();
++    if (m_backend->renderDevice()->isSurfaceless()) {
++        return beginReadbackFrame(nativeSize);
++    }
+     if (!m_swapchain || m_swapchain->size() != nativeSize) {
+         const FormatModifierMap formatTable = m_backend->backend()->display()->linuxDmabuf()->formats();
+         const auto suitableFormats = filterAndSortFormats(formatTable, m_requiredAlphaBits, m_output->colorPowerTradeoff());
+@@ -115,12 +237,50 @@ std::optional<OutputLayerBeginFrameInfo> WaylandEglLayer::beginFrame(OutputFrame
+     };
+ }
+ 
++std::optional<OutputLayerBeginFrameInfo> WaylandEglLayer::beginReadbackFrame(const QSize &nativeSize)
++{
++    if (!m_readback || m_readback->size() != nativeSize) {
++        m_readback = ReadbackSwapchain::create(m_backend->renderDevice(), nativeSize, m_requiredAlphaBits > 0);
++        if (!m_readback) {
++            qCWarning(KWIN_WAYLAND_BACKEND) << "Could not create a readback swapchain";
++            return std::nullopt;
++        }
++        m_damageJournal.clear();
++    }
++    const OutputTransform contentTransform = bufferTransform().combine(OutputTransform::FlipY);
++    GLTexture *texture = m_readback->framebuffer()->colorAttachment();
++    if (texture->contentTransform() != contentTransform) {
++        m_damageJournal.clear();
++    }
++    texture->setContentTransform(contentTransform);
++
++    const Region repair = bufferAgeEnabled ? m_damageJournal.accumulate(m_readback->age(), Region::infinite()) : Region::infinite();
++    qCDebug(KWIN_WAYLAND_BACKEND) << "readback begin" << nativeSize << "age" << m_readback->age() << "repair" << repair.boundingRect();
++    m_query = GLRenderTimeQuery::begin(m_backend->openglContextRef());
++    return OutputLayerBeginFrameInfo{
++        .renderTarget = RenderTarget(m_readback->framebuffer(), m_color),
++        .repaint = repair,
++    };
++}
++
+ bool WaylandEglLayer::endFrame(const Region &renderedDeviceRegion, const Region &damagedDeviceRegion, OutputFrame *frame)
+ {
+     if (frame && m_query) {
+         m_query->end();
+         frame->addRenderTimeQuery(std::move(m_query));
+     }
++    if (m_readback) {
++        const auto mapping = m_readback->framebuffer()->colorAttachment()->contentTransform().combine(OutputTransform::FlipY);
++        const QSize pictureSize = mapping.map(m_readback->size());
++        const Rect picture(QPoint(), pictureSize);
++        GraphicsBuffer *buffer = m_readback->present(mapping.map(renderedDeviceRegion & picture, pictureSize));
++        if (!buffer) {
++            return false;
++        }
++        setBuffer(buffer, mapping.map(damagedDeviceRegion & picture, pictureSize));
++        m_damageJournal.add(damagedDeviceRegion);
++        return true;
++    }
+     // Flush rendering commands to the dmabuf.
+     glFlush();
+     EGLNativeFence releaseFence{m_backend->eglDisplayObject()};
+@@ -151,13 +311,16 @@ bool WaylandEglLayer::importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor
+ 
+ FormatModifierMap WaylandEglLayer::supportedDrmFormats() const
+ {
+-    return m_backend->backend()->display()->linuxDmabuf()->formats();
++    // Burrow: no linux-dmabuf on the host means no direct scanout of client buffers (yet)
++    const auto dmabuf = m_backend->backend()->display()->linuxDmabuf();
++    return dmabuf ? dmabuf->formats() : FormatModifierMap{};
+ }
+ 
+ void WaylandEglLayer::releaseBuffers()
+ {
+     m_buffer.reset();
+     m_swapchain.reset();
++    m_readback.reset();
+ }
+ 
+ WaylandEglCursorLayer::WaylandEglCursorLayer(WaylandOutput *output, WaylandEglBackend *backend)
+@@ -179,6 +342,20 @@ std::optional<OutputLayerBeginFrameInfo> WaylandEglCursorLayer::beginFrame(Outpu
+     }
+ 
+     const auto bufferSize = targetRect().size();
++    if (m_backend->renderDevice()->isSurfaceless()) {
++        if (!m_readback || m_readback->size() != bufferSize) {
++            m_readback = ReadbackSwapchain::create(m_backend->renderDevice(), bufferSize, true);
++            if (!m_readback) {
++                return std::nullopt;
++            }
++        }
++        m_readback->framebuffer()->colorAttachment()->setContentTransform(bufferTransform().combine(OutputTransform::FlipY));
++        m_query = GLRenderTimeQuery::begin(m_backend->openglContextRef());
++        return OutputLayerBeginFrameInfo{
++            .renderTarget = RenderTarget(m_readback->framebuffer()),
++            .repaint = Region::infinite(),
++        };
++    }
+     if (!m_swapchain || m_swapchain->size() != bufferSize) {
+         const FormatModifierMap formatTable = m_backend->backend()->display()->linuxDmabuf()->formats();
+         const auto suitableFormats = filterAndSortFormats(formatTable, m_requiredAlphaBits, m_output->colorPowerTradeoff());
+@@ -226,6 +403,15 @@ bool WaylandEglCursorLayer::endFrame(const Region &renderedDeviceRegion, const R
+         m_query->end();
+         frame->addRenderTimeQuery(std::move(m_query));
+     }
++    if (m_readback) {
++        GraphicsBuffer *graphicsBuffer = m_readback->present(Region::infinite());
++        if (!graphicsBuffer) {
++            return false;
++        }
++        wl_buffer *buffer = m_backend->backend()->importBuffer(graphicsBuffer);
++        static_cast<WaylandOutput *>(m_output.get())->cursor()->update(buffer, graphicsBuffer->size() / m_output->scale(), (hotspot() / m_output->scale()).toPoint());
++        return true;
++    }
+     // Flush rendering commands to the dmabuf.
+     glFlush();
+ 
+@@ -248,6 +434,7 @@ void WaylandEglCursorLayer::releaseBuffers()
+ {
+     m_buffer.reset();
+     m_swapchain.reset();
++    m_readback.reset();
+ }
+ 
+ WaylandEglBackend::WaylandEglBackend(WaylandBackend *b, RenderDevice *device)
+diff --git a/src/backends/wayland/wayland_egl_backend.h b/src/backends/wayland/wayland_egl_backend.h
+index f3a02e2..9407447 100644
+--- a/src/backends/wayland/wayland_egl_backend.h
++++ b/src/backends/wayland/wayland_egl_backend.h
+@@ -15,6 +15,9 @@
+ #include "wayland_layer.h"
+ 
+ #include <memory>
++#include <vector>
++
++#include <epoxy/gl.h>
+ 
+ struct wl_buffer;
+ 
+@@ -24,7 +27,10 @@ namespace KWin
+ class EglSwapchainSlot;
+ class EglSwapchain;
+ class GLFramebuffer;
++class GLTexture;
++class GraphicsBuffer;
+ class GraphicsBufferAllocator;
++class RenderDevice;
+ class GLRenderTimeQuery;
+ 
+ namespace Wayland
+@@ -34,6 +40,47 @@ class WaylandBackend;
+ class WaylandOutput;
+ class WaylandEglBackend;
+ 
++/**
++ * Burrow: render target for a surfaceless RenderDevice, whose buffers the host cannot import.
++ *
++ * KWin renders into one GL texture, which keeps its content between frames (age 1). Each shm
++ * buffer handed to the host remembers which part of the picture changed since it was last
++ * filled, and only that part is read back into it, so a frame costs a copy of its damage
++ * (plus whatever the host still held when that buffer was last used), not of the whole output.
++ */
++class ReadbackSwapchain
++{
++public:
++    static std::unique_ptr<ReadbackSwapchain> create(RenderDevice *device, const QSize &size, bool alpha);
++    ~ReadbackSwapchain();
++
++    QSize size() const;
++    GLFramebuffer *framebuffer() const;
++    int age() const;
++    /**
++     * Copies @p renderedBufferRegion (buffer coordinates; memory row 0 at the top), together
++     * with whatever the chosen buffer has missed, into a buffer the host is not using.
++     */
++    GraphicsBuffer *present(const Region &renderedBufferRegion);
++
++private:
++    struct Slot
++    {
++        GraphicsBuffer *buffer;
++        Region stale;
++    };
++    ReadbackSwapchain() = default;
++
++    GraphicsBufferAllocator *m_allocator = nullptr;
++    QSize m_size;
++    uint32_t m_format = 0;
++    GLenum m_readFormat = 0;
++    int m_age = 0;
++    std::unique_ptr<GLTexture> m_texture;
++    std::unique_ptr<GLFramebuffer> m_framebuffer;
++    std::vector<Slot> m_slots;
++};
++
+ class WaylandEglLayer : public WaylandLayer
+ {
+ public:
+@@ -49,9 +96,12 @@ public:
+     void releaseBuffers() override;
+ 
+ private:
++    std::optional<OutputLayerBeginFrameInfo> beginReadbackFrame(const QSize &nativeSize);
++
+     DamageJournal m_damageJournal;
+     std::shared_ptr<EglSwapchain> m_swapchain;
+     std::shared_ptr<EglSwapchainSlot> m_buffer;
++    std::unique_ptr<ReadbackSwapchain> m_readback; // Burrow: surfaceless device
+     std::unique_ptr<GLRenderTimeQuery> m_query;
+     WaylandEglBackend *const m_backend;
+ 
+@@ -75,6 +125,7 @@ private:
+     WaylandEglBackend *m_backend;
+     std::shared_ptr<EglSwapchain> m_swapchain;
+     std::shared_ptr<EglSwapchainSlot> m_buffer;
++    std::unique_ptr<ReadbackSwapchain> m_readback; // Burrow: surfaceless device
+     std::unique_ptr<GLRenderTimeQuery> m_query;
+ };
+ 
+diff --git a/src/backends/wayland/wayland_layer.cpp b/src/backends/wayland/wayland_layer.cpp
+index 311be7f..3521803 100644
+--- a/src/backends/wayland/wayland_layer.cpp
++++ b/src/backends/wayland/wayland_layer.cpp
+@@ -101,11 +101,16 @@ void WaylandLayer::commit(PresentationMode presentationMode)
+         m_viewport->setDestination(logicalTarget.size());
+     }
+     m_subSurface->setPosition(logicalTarget.topLeft());
+-    if (m_colorSurface && m_color != m_previousColor) {
++    if (m_colorSurface && !sameColorDescription(m_color, m_previousColor)) {
+         const auto imageDescription = output->backend()->display()->colorManager()->createImageDescription(*m_color);
+         wp_color_management_surface_v1_set_image_description(m_colorSurface, imageDescription, WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL);
+         wp_image_description_v1_destroy(imageDescription);
+         m_previousColor = m_color;
++    } else if (!m_colorSurface) {
++        // Burrow: without color management on the host there is nothing to send, but the
++        // layers compare m_color with m_previousColor to decide on a full repaint; never
++        // updating it made every frame a full repaint (and a full readback).
++        m_previousColor = m_color;
+     }
+     if (m_tearingControl) {
+         if (presentationMode == PresentationMode::Async) {
+diff --git a/src/backends/wayland/wayland_layer.h b/src/backends/wayland/wayland_layer.h
+index 132a0bc..5989ddf 100644
+--- a/src/backends/wayland/wayland_layer.h
++++ b/src/backends/wayland/wayland_layer.h
+@@ -40,6 +40,16 @@ class Viewport;
+ namespace Wayland
+ {
+ 
++/**
++ * Burrow: compares by value. KWin builds a new ColorDescription for the primary layer every
++ * frame, and inside this namespace `!=` on the shared_ptrs resolves to std's pointer
++ * comparison, so the layers saw a "new color" each frame and repainted everything.
++ */
++inline bool sameColorDescription(const std::shared_ptr<ColorDescription> &a, const std::shared_ptr<ColorDescription> &b)
++{
++    return a == b || (a && b && *a == *b);
++}
++
+ class WaylandOutput;
+ 
+ class WaylandLayer : public OutputLayer
+diff --git a/src/core/gpumanager.cpp b/src/core/gpumanager.cpp
+index d70a3a2..7b1b783 100644
+--- a/src/core/gpumanager.cpp
++++ b/src/core/gpumanager.cpp
+@@ -81,7 +81,8 @@ GpuManager::GpuManager()
+     , m_udmabufDevId(getDevId(m_udmabuf))
+     , m_udev(std::make_unique<Udev>())
+     , m_udevMonitor(m_udev->createMonitor())
+-    , m_udevNotifier(std::make_unique<QSocketNotifier>(m_udevMonitor->fd(), QSocketNotifier::Read))
++    // Burrow: an Android app may not bind a uevent netlink socket; run without hotplug then
++    , m_udevNotifier(m_udevMonitor ? std::make_unique<QSocketNotifier>(m_udevMonitor->fd(), QSocketNotifier::Read) : nullptr)
+     , m_explicitRenderNodes(qEnvironmentVariableIsSet("KWIN_RENDER_NODES") ? splitPathList(qEnvironmentVariable("KWIN_RENDER_NODES")) : std::optional<QStringList>())
+ {
+     if (m_udmabuf.isValid()) {
+@@ -90,9 +91,24 @@ GpuManager::GpuManager()
+             addDevice(std::move(device));
+         }
+     }
+-    m_udevMonitor->filterSubsystemDevType("drm");
+-    connect(m_udevNotifier.get(), &QSocketNotifier::activated, this, &GpuManager::handleUdevEvent);
+-    m_udevMonitor->enable();
++    if (!m_softwareDevice && environmentVariableBoolValue("BURROW_KWIN_SURFACELESS").value_or(false)) {
++        // Burrow: no udmabuf and no render node (an Android app sandbox). Render with
++        // whatever Mesa driver EGL_PLATFORM_SURFACELESS_MESA picks; see
++        // RenderDevice::createSurfacelessDevice().
++        if (auto device = RenderDevice::createSurfacelessDevice()) {
++            m_softwareDevice = device.get();
++            addDevice(std::move(device));
++        } else {
++            qCWarning(KWIN_CORE, "BURROW_KWIN_SURFACELESS is set, but no surfaceless EGL display could be created");
++        }
++    }
++    if (m_udevMonitor) {
++        m_udevMonitor->filterSubsystemDevType("drm");
++        connect(m_udevNotifier.get(), &QSocketNotifier::activated, this, &GpuManager::handleUdevEvent);
++        m_udevMonitor->enable();
++    } else {
++        qCWarning(KWIN_CORE, "No udev monitor, GPU hotplug is disabled");
++    }
+     scanForRenderDevices();
+ }
+ 
+diff --git a/src/core/renderdevice.cpp b/src/core/renderdevice.cpp
+index 7daf7e8..65d7683 100644
+--- a/src/core/renderdevice.cpp
++++ b/src/core/renderdevice.cpp
+@@ -14,6 +14,7 @@
+ #include "opengl/eglcontext.h"
+ #include "opengl/egldisplay.h"
+ #include "opengl/glplatform.h"
++#include "shmgraphicsbufferallocator.h"
+ #include "udmabufallocator.h"
+ #include "utils/common.h"
+ #include "utils/envvar.h"
+@@ -129,8 +130,28 @@ dev_t RenderDevice::deviceId() const
+     return m_deviceId;
+ }
+ 
++RenderDevice::RenderDevice(std::unique_ptr<GraphicsBufferAllocator> &&shmAllocator, std::unique_ptr<EglDisplay> &&display)
++    : m_shmAllocator(std::move(shmAllocator))
++    , m_display(std::move(display))
++    , m_vulkanInstance(createVulkanInstance(m_vulkanContext))
++    , m_path(QStringLiteral("surfaceless"))
++    , m_deviceId(0)
++{
++    createVulkanDevice();
++    fetchName();
++    m_allImportableFormats = getImportFormats(m_display.get(), m_vulkanDevice.get());
++}
++
++bool RenderDevice::isSurfaceless() const
++{
++    return m_shmAllocator != nullptr;
++}
++
+ GraphicsBufferAllocator *RenderDevice::allocator() const
+ {
++    if (m_shmAllocator) {
++        return m_shmAllocator.get();
++    }
+     return m_udmabufAllocator ? m_udmabufAllocator.get() : m_device->allocator();
+ }
+ 
+@@ -399,6 +420,19 @@ std::unique_ptr<RenderDevice> RenderDevice::createSoftwareDevice(dev_t deviceId)
+     return std::make_unique<RenderDevice>(std::make_unique<UDmabufAllocator>(), std::move(eglDisplay), deviceId);
+ }
+ 
++std::unique_ptr<RenderDevice> RenderDevice::createSurfacelessDevice()
++{
++    const EGLDisplay display = eglGetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
++    if (display == EGL_NO_DISPLAY) {
++        return nullptr;
++    }
++    auto eglDisplay = EglDisplay::create(display, nullptr);
++    if (!eglDisplay) {
++        return nullptr;
++    }
++    return std::make_unique<RenderDevice>(std::make_unique<ShmGraphicsBufferAllocator>(), std::move(eglDisplay));
++}
++
+ bool RenderDevice::isSoftwareDevice() const
+ {
+     return m_display->isSoftwareRenderer() && (!m_vulkanDevice || m_vulkanDevice->isSoftwareRenderer());
+diff --git a/src/core/renderdevice.h b/src/core/renderdevice.h
+index 866466a..9de55e2 100644
+--- a/src/core/renderdevice.h
++++ b/src/core/renderdevice.h
+@@ -35,6 +35,8 @@ class KWIN_EXPORT RenderDevice : public QObject
+ public:
+     explicit RenderDevice(std::unique_ptr<DrmDevice> &&device, std::unique_ptr<EglDisplay> &&display);
+     explicit RenderDevice(std::unique_ptr<UDmabufAllocator> &&allocator, std::unique_ptr<EglDisplay> &&display, dev_t deviceId);
++    /// Burrow: surfaceless device, see createSurfacelessDevice()
++    explicit RenderDevice(std::unique_ptr<GraphicsBufferAllocator> &&shmAllocator, std::unique_ptr<EglDisplay> &&display);
+     ~RenderDevice();
+ 
+     /**
+@@ -99,6 +101,18 @@ public:
+      *          and a software renderer for OpenGL and Vulkan
+      */
+     static std::unique_ptr<RenderDevice> createSoftwareDevice(dev_t deviceId);
++    /**
++     * Burrow: a RenderDevice with neither a drm device nor udmabuf, for hosts that offer
++     * neither (an Android app, a container). OpenGL runs on EGL_PLATFORM_SURFACELESS_MESA,
++     * i.e. on whatever Mesa driver is configured (Zink on Turnip, Zink on Venus, llvmpipe).
++     * Its allocator() hands out shm buffers only; the nested Wayland backend renders into
++     * GL textures and copies the rendered region into those (see WaylandReadbackSwapchain).
++     */
++    static std::unique_ptr<RenderDevice> createSurfacelessDevice();
++    /**
++     * Burrow: whether this device was created by createSurfacelessDevice().
++     */
++    bool isSurfaceless() const;
+ 
+ Q_SIGNALS:
+     /**
+@@ -114,6 +128,7 @@ private:
+ 
+     const std::unique_ptr<DrmDevice> m_device;
+     const std::unique_ptr<UDmabufAllocator> m_udmabufAllocator;
++    std::unique_ptr<GraphicsBufferAllocator> m_shmAllocator; // Burrow: surfaceless devices only
+     const std::unique_ptr<EglDisplay> m_display;
+     const vk::raii::Context m_vulkanContext;
+     const vk::raii::Instance m_vulkanInstance;
+diff --git a/src/core/shmgraphicsbufferallocator.cpp b/src/core/shmgraphicsbufferallocator.cpp
+index c5b3d7e..d5b7ed0 100644
+--- a/src/core/shmgraphicsbufferallocator.cpp
++++ b/src/core/shmgraphicsbufferallocator.cpp
+@@ -107,6 +107,8 @@ GraphicsBuffer *ShmGraphicsBufferAllocator::allocate(const GraphicsBufferOptions
+     switch (options.format) {
+     case DRM_FORMAT_ARGB8888:
+     case DRM_FORMAT_XRGB8888:
++    case DRM_FORMAT_ABGR8888: // Burrow: glReadPixels(GL_RGBA) target on GLES without BGRA readback
++    case DRM_FORMAT_XBGR8888:
+         break;
+     default:
+         return nullptr;
+diff --git a/src/opengl/eglbackend.cpp b/src/opengl/eglbackend.cpp
+index 3fe1c44..943c919 100644
+--- a/src/opengl/eglbackend.cpp
++++ b/src/opengl/eglbackend.cpp
+@@ -103,6 +103,13 @@ void EglBackend::updateDmabufTranches()
+ 
+     m_tranches.clear();
+ 
++    if (m_renderDevice->isSurfaceless()) {
++        // Burrow: a surfaceless device has no dev_t that clients could open, so do not
++        // advertise linux-dmabuf; clients fall back to wl_shm. Stage B replaces this with
++        // host-allocated hardware buffers.
++        return;
++    }
++
+     // put the "main" device first, with EGL format+modifiers
+     m_tranches.append({
+         .device = m_renderDevice->deviceId(),
+@@ -168,7 +175,9 @@ bool EglBackend::initClientExtensions()
+ 
+     m_clientExtensions = clientExtensionsString.split(' ');
+ 
+-    for (const QByteArray &extension : {QByteArrayLiteral("EGL_EXT_platform_base"), QByteArrayLiteral("EGL_KHR_platform_gbm")}) {
++    // Burrow: a surfaceless device needs EGL_MESA_platform_surfaceless instead of gbm
++    const QByteArray platformExtension = m_renderDevice && m_renderDevice->isSurfaceless() ? QByteArrayLiteral("EGL_MESA_platform_surfaceless") : QByteArrayLiteral("EGL_KHR_platform_gbm");
++    for (const QByteArray &extension : {QByteArrayLiteral("EGL_EXT_platform_base"), platformExtension}) {
+         if (!hasClientExtension(extension)) {
+             qCWarning(KWIN_OPENGL, "Required client extension %s is not supported", qPrintable(extension));
+             return false;
+-- 
+2.43.0
+

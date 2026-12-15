@@ -41,6 +41,8 @@ ci/sigsys-sim.sh                                 # proot + patches under an Andr
 ci/exec-sim.sh                                   # exec Strategy A vs B on a noexec rootfs (MOUNTOPTS=exec for baseline)
 ci/check-elf-align.sh <apk>                      # 16 KB p_align check of lib/ in an APK
 python3 ci/check-guest-elf-align.py --min 0x4000 <debs-or---root DIR>
+# Patched KWin (ADR-0005): build + nested GL test on desktop (needs the bake-off images: ci/bakeoff.sh build)
+ci/build-kwin.sh [build|test]
 # Spike APK (needs NDK r30, aarch64-linux-gnu-gcc, gawk, docker); device steps: docs/spikes/DEVICE-RUN.md
 native/build-spike-artifacts.sh && (cd android && ./gradlew :spikes:assembleDebug)
 ```

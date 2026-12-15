@@ -22,6 +22,9 @@ def cpu_usec():
     with open("/sys/fs/cgroup/cpuacct/cpuacct.usage") as f:
         return int(f.read()) // 1000
 
+def all_pids():
+    return [int(p) for p in os.listdir("/proc") if p.isdigit()]
+
 def guest_pids(root):
     me = os.getpid()
     for p in os.listdir("/proc"):
@@ -47,6 +50,7 @@ def main():
     for f in ("/tmp/marker.plasma", "/tmp/xdg/kwin-0"):
         try: os.unlink(f)
         except FileNotFoundError: pass
+    before = set(all_pids())
     t0, c0 = time.monotonic(), cpu_usec()
     p = subprocess.Popen(cmd, start_new_session=True)
     hist, res = [], {"label": a.label}
@@ -84,7 +88,10 @@ def main():
     try: p.wait(timeout=10)
     except subprocess.TimeoutExpired:
         os.killpg(p.pid, signal.SIGKILL); p.wait()
-    for pid in list(guest_pids(a.root)):
+    # Everything this run started: guest processes (chroot), and proot tracees, which keep "/"
+    # as their root and can daemonize away from the process group (a stuck run must not leak
+    # into the next one's CPU accounting).
+    for pid in set(guest_pids(a.root)) | (set(all_pids()) - before - {os.getpid()}):
         try: os.kill(pid, signal.SIGKILL)
         except ProcessLookupError: pass
     time.sleep(1)

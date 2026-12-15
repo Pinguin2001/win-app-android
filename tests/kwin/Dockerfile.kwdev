@@ -1,0 +1,9 @@
+# Build environment for the Burrow-patched KWin (ci/build-kwin.sh): the bake-off Arch image
+# (KWin 6.8.x and its runtime deps) plus KWin's makedepends. x86_64, for desktop testing.
+FROM burrow-bake-arch
+COPY extra-ca.crt /tmp/
+RUN if [ -s /tmp/extra-ca.crt ]; then cp /tmp/extra-ca.crt /etc/ca-certificates/trust-source/anchors/burrow-build.crt && update-ca-trust; fi \
+ && pacman -Syu --noconfirm --needed base-devel cmake ninja extra-cmake-modules kdoctools krunner \
+      plasma-wayland-protocols python vulkan-headers wayland-protocols xorg-xwayland mesa vulkan-swrast \
+ && pacman -Scc --noconfirm \
+ && rm -f /etc/ca-certificates/trust-source/anchors/burrow-build.crt && update-ca-trust
