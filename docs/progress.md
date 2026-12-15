@@ -3,20 +3,31 @@
 Status legend: ☐ not started · ◐ in progress · ☑ done (evidence linked) · ⧗ done, pending device check
 
 ## M0: Feasibility spikes
-| Spike | Status | Report | Decision |
+Device runs for every ⧗ item: [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md) (spike APK `dev.burrow.spikes`).
+
+| Spike | Status | Report | Decision / evidence |
 |---|---|---|---|
-| SPIKE-1 proot exec strategy (A direct / B memfd) per primary device | ☐ | | proot is mandatory (ADR-0002); no NO-GO outcome |
-| SPIKE-2 seccomp syscall gaps | ☐ | | Catch-all SIGSYS handler is mandatory (SPEC §6.3.1); spike fills the policy table |
-| SPIKE-3 AVF custom VM from third-party app | ◐ | | Feasible on Android 16+ via `pm grant` (prior art from product owner, ADR-0001); confirm API surface on device |
-| SPIKE-4 AVF virtio-gpu for custom VMs | ☐ | | |
-| SPIKE-5 16 KB page size | ☐ | | |
-| SPIKE-6 nested KWin resize/scale | ☐ | | |
-| SPIKE-7 G1 vs S benchmark | ☐ | | |
-| SPIKE-8 zero-copy KWin GL under proot (Tab S9, Adreno 740) | ☐ | | Top performance item |
-| SPIKE-9 system shortcut capture (stock Android 16+) | ☐ | | |
-| SPIKE-10 T1 seccomp user-notification translator | ☐ | | |
-| SPIKE-11 Samsung DeX / One UI specifics (Tab S9) | ☐ | | |
-| SPIKE-12 Venus AHB presentation on Mali (Pixel 9, proot) | ☐ | | |
+| SPIKE-1 proot exec strategy (A direct / B memfd) per primary device | ⧗ | [SPIKE-1](spikes/SPIKE-1-exec-strategy.md) | B prototyped (`patches/proot/0002`). On a noexec rootfs: A fails, B passes 5/5 workloads, memfd pages shared ([evidence](spikes/evidence/spike1/exec-sim-noexec.txt)). Per-device strategy pending |
+| SPIKE-2 seccomp syscall gaps | ☑ (device log ⧗) | [SPIKE-2](spikes/SPIKE-2-sigsys.md) | GO. `ci/sigsys-sim.sh` PASS: 0 SIGSYS deaths for API 35/36/main ([evidence](spikes/evidence/spike2/sigsys-sim-x86_64.txt)). Signal-deferral bug → M1 |
+| SPIKE-3 AVF custom VM from third-party app | ⧗ (open) | [SPIKE-3](spikes/SPIKE-3-avf-custom-vm.md) | API-surface probe in the APK; boot test at M8 |
+| SPIKE-4 AVF virtio-gpu for custom VMs | ☐ (open) | [SPIKE-4](spikes/SPIKE-4-avf-gpu.md) | Deferred to M8 |
+| SPIKE-5 16 KB page size | ☑ (runtime ⧗) | [SPIKE-5](spikes/SPIKE-5-16k-pages.md) | GO: 3054 guest ELF files, 0 below 0x4000 ([evidence](spikes/evidence/spike5-elf-align.txt)); APK 4/4 aligned (`ci/check-elf-align.sh`). Pixel 16 KB boot pending |
+| SPIKE-6 nested KWin resize/scale | ☑ | [SPIKE-6](spikes/SPIKE-6-nested-kwin.md) | GO with KWin ≥ 6.7 ([evidence](spikes/evidence/spike6/kwin-6.7-fractional.txt), [screenshot](spikes/evidence/spike6/nested-kwin-freeform.png)); KWin 6.3 integer scale only → ADR-0003 (proposed), O3 |
+| SPIKE-7 G1 vs S benchmark | ☐ (open) | [SPIKE-7](spikes/SPIKE-7-g1-vs-s.md) | Deferred to M5/M9 |
+| SPIKE-8 zero-copy KWin GL under proot (Tab S9, Adreno 740) | ☐ (open) | [SPIKE-8](spikes/SPIKE-8-zero-copy-adreno.md) | Deferred to M5. Top performance item |
+| SPIKE-9 system shortcut capture (stock Android 16+) | ⧗ | [SPIKE-9](spikes/SPIKE-9-shortcut-capture.md) | Input & DeX lab ready |
+| SPIKE-10 T1 seccomp user-notification translator | ⧗ (open) | [SPIKE-10](spikes/SPIKE-10-t1-user-notif.md) | Features OK on desktop. stat p50: T0 33.5 µs, T1 18.5 µs, T1+sync 6.0 µs; pinned T0 8.9 µs ([evidence](spikes/evidence/spike10/unotif-bench-x86_64.txt)). Co-location finding → M7 |
+| SPIKE-11 Samsung DeX / One UI specifics (Tab S9) | ⧗ | [SPIKE-11](spikes/SPIKE-11-samsung-dex.md) | Input & DeX lab ready |
+| SPIKE-12 Venus AHB presentation on Mali (Pixel 9, proot) | ☐ (open) | [SPIKE-12](spikes/SPIKE-12-venus-ahb-mali.md) | After M9 G1 |
+
+**M0 acceptance (SPEC §11)**
+- [x] All spike reports exist (`docs/spikes/SPIKE-1…12`).
+- [ ] SPIKE-1 names the working exec strategy for each primary device: ⧗ pending device check. B works in simulation, so no NO-GO is possible.
+- [x] SPIKE-2, 5 and 6 are GO or have a documented workaround (SPIKE-6: KWin ≥ 6.7, or integer scale on 6.3).
+- [x] The SIGSYS handler passes `ci/sigsys-sim.sh` ([evidence](spikes/evidence/spike2/sigsys-sim-x86_64.txt)).
+- [x] AVF, G2 and T1 spikes MAY stay open: SPIKE-3/4/7/8/10/12 are open.
+
+M0 is **done pending device check**: run [DEVICE-RUN.md](spikes/DEVICE-RUN.md) on the Tab S9 and the Pixel 9.
 
 ## Primary devices
 - P1: Samsung Galaxy Tab S9 series (Snapdragon 8 Gen 2, Adreno 740): proot, tablet mode and DeX
@@ -27,3 +38,13 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M0 spike APK (both devices): steps in [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md)
+| Check | Device | Expected | Feeds |
+|---|---|---|---|
+| **Run all** → `spike1_exec_strategy_A` / `_B` (+ `spike1_exec_loop_*`) | Tab S9, Pixel 9 | B passes all; A passes unless `avc: denied … execute` appears in logcat | SPIKE-1 |
+| **Run all** → `spike2_sigsys_*` | both | 0 SIGSYS deaths; deferral warning on `accept` expected until the M1 fix | SPIKE-2 |
+| **Run all** → `spike10_*` (probe + bench) | both | `seccomp_new_listener`, `pidfd_getfd`, `process_vm_readv` ok; record `user_notif_sync_wake_up` and the p50s | SPIKE-10 |
+| **AVF** after `pm grant` → `spike3_avf` | Pixel 9 (and Tab S9 for the negative result) | Pixel: manager present, custom-image config class present | SPIKE-3/4 |
+| 16 KB page-size boot, then **Run all** | Pixel 9 | `kernel_page_size` 16384, exec and SIGSYS probes still pass | SPIKE-5 |
+| **Input & DeX lab** key and mouse list | both; Tab S9 also in DeX | Log shows which combinations reach the app; right-click never arrives as Back unconsumed; DeX on/off does not recreate the activity | SPIKE-9/11 |

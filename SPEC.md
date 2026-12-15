@@ -1,7 +1,7 @@
 # Burrow: KDE Plasma on Android: Technical Specification
 
 > **Codename:** `Burrow` (placeholder; rename freely. The Android application ID is `dev.burrow.desktop`, also a placeholder).
-> **Status:** Draft v2. This is the single source of truth for implementation.
+> **Status:** Draft v3 (M0 findings applied, see `docs/spikes/`). This is the single source of truth for implementation.
 > **Audience:** Claude Code (implementer) and human reviewers. Read `CLAUDE.md` for working rules.
 
 This document uses the requirement keywords **MUST**, **SHOULD** and **MAY** as in RFC 2119.
@@ -207,16 +207,17 @@ Selection rule: use AVF if it is fully available and passed a test boot, otherwi
   - Guest ELF files are then loaded by `mmap(PROT_EXEC)` from the loader, not by `execve`.
 - **Exec strategies.** The exec path is layered and MUST always end in a working strategy. Never "proot unsupported". The runtime probes the strategies once per device and OS build and caches the result. **[SPIKE-1]** decides which one each primary device uses.
   - **Strategy A (direct, fastest):** the loader and `ld.so` `mmap(PROT_EXEC)` ELF files straight from the extracted rootfs. Executables and libraries are made read-only (`0555`/`0444`) at extraction time, which is what Android 14+ expects of dynamically loaded code.
-  - **Strategy B (memfd substitution, the guaranteed fallback):** proot intercepts `mmap`/`mprotect` calls that ask for `PROT_EXEC` on a file descriptor, plus the loader's own ELF mapping. It substitutes a **sealed `memfd` copy** of that file.
-    - Copies are cached by `(dev, inode, mtime, size)` inside the proot tracer.
-    - The tracee gets the memfd by reopening `/proc/<proot-pid>/fd/<n>`, so pages are shared between all guest processes.
+  - **Strategy B (memfd substitution, the guaranteed fallback; ADR-0004):** proot redirects read-only `open`/`openat` of ELF files (magic check) to a **sealed `memfd` copy** of that file. This covers the program, which the loader opens, and its libraries, which `ld.so` opens, in one place. Exec permission checks (proot's `execve` pre-check, and the guest's `access`/`faccessat*` with `X_OK`) use the mode bits instead of the mount.
+    - Copies are sealed (`F_SEAL_SHRINK|GROW|WRITE|SEAL`) and cached by `(dev, inode, mtime, size)` inside the proot tracer, with negative entries for non-ELF files.
+    - The tracee gets the memfd by opening `/proc/<proot-pid>/fd/<n>`, so pages are shared between all guest processes (verified in SPIKE-1).
+    - Side effect: `/proc/self/maps` shows `/memfd:burrow:<name> (deleted)`. This is why A stays the default wherever it works.
     - Executable mappings of anonymous shared memory are what ART's own JIT uses in the same SELinux domain, which is why this is expected to always work.
     - Cost: RAM for the executable pages actually in use, compressed by zram.
     - The cache is pre-warmed for the Plasma session's core libraries in a background thread during start.
   - Both strategies are covered by `exec-probe` tests (§10.3). The capability report records the active strategy.
 - **Invocation** (built by `ProotRuntime`, not hard-coded):
   ```
-  libproot.so --kill-on-exit --link2symlink -0 \
+  libproot.so --kill-on-exit --link2symlink --sysvipc -0 \
     -r $ROOTFS -w /home/user \
     -b /dev -b /proc -b /sys \
     -b $FILES/fake-proc/stat:/proc/stat -b $FILES/fake-proc/loadavg:/proc/loadavg \
@@ -226,6 +227,7 @@ Selection rule: use AVF if it is fully available and passed a test boot, otherwi
     [-b /storage/emulated/0:/mnt/android]   # only if all-files access is granted
     /usr/bin/env -i <session env> /usr/lib/burrow/session-start
   ```
+  - `--sysvipc` is mandatory: Android blocks the SysV IPC syscalls, and proot's extension emulates them (SPIKE-2).
   - `-0` (fake root) is used only for package management and the in-app rescue shell. The desktop session runs as the guest user `user` (uid 1000) through proot's `--change-id=1000:1000` in place of `-0`. Both map to the single Android app uid.
   - Fake `/proc` files are needed because Android hides `/proc/stat` and similar from apps. They are refreshed by the host every 2 s (the `stat` CPU counters are approximated from the host process's own usage) so system monitors don't crash.
 - **Process tree and phantom processes**
@@ -243,7 +245,7 @@ Zygote installs a seccomp filter in every app process, and guest processes inher
 
 When filters stack, the highest-precedence action wins, and TRAP beats proot's own `SECCOMP_RET_TRACE`. So proot cannot rely on its seccomp acceleration to see these syscalls. It MUST handle them at the **signal-delivery-stop**, before the guest ever sees the signal.
 
-**Mechanism** (a patch to `third_party/proot`, in `patches/` with tests):
+**Mechanism.** Termux's proot already implements steps 1–3 and 5 (`src/tracee/seccomp.c`), and Burrow reuses it (ADR-0004). Burrow's patches in `patches/proot/` add step 4 and the signal-deferral fix below:
 1. On a ptrace signal-delivery-stop for `SIGSYS`, call `PTRACE_GETSIGINFO`. If `si_code != SYS_SECCOMP`, pass the signal through unchanged.
 2. Read `si_syscall`, `si_arch` and `si_call_addr`. Look up the syscall number in the **policy table** (below).
 3. Apply the policy. Write the result into the return register (`x0`) through `PTRACE_SETREGSET`/`NT_PRSTATUS`, so execution resumes *after* the `svc` instruction. Resume the tracee with signal 0, which **suppresses SIGSYS**.
@@ -252,10 +254,13 @@ When filters stack, the highest-precedence action wins, and TRAP beats proot's o
 
 The handler MUST work whether or not proot's seccomp acceleration is active, and on every thread (`PTRACE_O_TRACECLONE` is already set by proot).
 
-**Policy table** (`third_party/proot/burrow/sigsys_policy.h`, generated by `ci/gen-sigsys-policy.py`):
-- **Source of truth for "what can trap":** bionic's `SECCOMP_ALLOWLIST_APP.TXT`, `SECCOMP_ALLOWLIST_COMMON.TXT` and `SECCOMP_BLOCKLIST_APP.TXT`, for every API level from 35 up to the latest. The generator diffs them against the aarch64 syscall table, and CI fails when a new Android release adds a blocked syscall that has no policy entry.
+**Signals during emulation (MUST, M1).** When proot emulates a trapped syscall by restarting the tracee into a replacement (`accept` → `accept4`, `select` → `pselect6`, `poll` → `ppoll`, …), upstream holds pending signals back until the replacement returns. A blocking emulated call is then uninterruptible: on arm64, glibc's `accept()` is affected. Burrow's patch MUST deliver the signal when the replacement returns `-EINTR`/`-ERESTART*`, after restoring the original registers. `sigsys-probe`'s accept-interrupt check MUST pass (SPIKE-2).
+
+**Policy table** (`ci/sigsys-policy.tsv`, reviewed by hand and checked by `ci/gen-sigsys-policy.py check`; the behavior itself lives in proot's handler and extensions):
+- **Source of truth for "what can trap":** bionic's `SYSCALLS.TXT`, `SECCOMP_ALLOWLIST_{APP,COMMON}.TXT` and `SECCOMP_BLOCKLIST_{APP,COMMON}.TXT`, vendored in `third_party/bionic-seccomp/` for every API level from 35 up to `main`. CI fails when a new Android release adds a blocked syscall that has no policy entry, or when an `EXT:` entry names an extension that does not handle it.
+- **M0 result:** arm64 blocks 110 syscalls on API 35 (106 on 36, 109 on main). 8 are emulated by proot core, 6 by `fake_id0`, 12 by `sysvipc`, and 83 answer `-ENOSYS`. `clone3` is **allowed** by Android.
 - **Policies:**
-  - `ENOSYS`: the default; glibc and most libraries then fall back. Candidates: `clone3` (glibc falls back to `clone`), `io_uring_*`, `landlock_*`, `memfd_secret`, `pidfd_getfd`.
+  - `ENOSYS`: the default; glibc and most libraries then fall back. Examples from the M0 table: `io_uring_*`, `landlock_*`, `memfd_secret`, `rseq` (also disabled through `GLIBC_TUNABLES`, Appendix D), `kcmp` (check Mesa in M5).
   - `EPERM`: for privileged operations where the caller expects a permission error. Candidates: `mount`, `umount2`, `pivot_root`, `setns`, `unshare` (user/mount namespaces), `keyctl`, `add_key`, `request_key`.
   - `EMULATE(fn)`: re-implement with allowed syscalls, through proot's syscall-replacement machinery. Candidates: `faccessat2` → `faccessat` (+ flags handled in proot), and any others SPIKE-2 finds on hot paths.
   - `FAKE_OK`: return 0 for harmless no-ops (e.g. some `sched_setattr`/`ioprio_set` calls). This MUST be justified in a comment per entry.
@@ -281,6 +286,7 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
    - Use proot's seccomp mode, so only path syscalls trap (`SECCOMP_RET_TRACE`) and everything else runs at full speed.
    - Add a **canonicalization cache** in proot. Resolving each guest path component currently costs an `lstat` in the tracer. Cache the results, and invalidate on every rename, unlink, symlink, mkdir, rmdir, mount-bind or chdir the tracer sees. All guest filesystem changes pass through proot, so the cache stays coherent. Host-side writers (extractor, "send to Linux") call an invalidate hook.
    - Use `process_vm_readv` and `process_vm_writev` for argument access instead of `PTRACE_PEEKDATA` word loops.
+   - **CPU co-location of tracer and tracees.** In SPIKE-10, cross-CPU wake-ups dominated the cost: pinning proot and its tracee to one CPU cut translated `stat` p50 from 33.5 µs to 8.9 µs on desktop. M7 MUST measure an affinity policy on both devices, for example keeping proot and the session on one CPU cluster, or one tracer thread per CPU. Pinning the whole desktop to a single CPU is not acceptable.
 3. **Fast path T1: seccomp user notification instead of ptrace** (`SECCOMP_RET_USER_NOTIF`, M7, gated by **[SPIKE-10]**):
    - The guest's filter returns `USER_NOTIF` for hot read-only path syscalls (`openat`, `newfstatat`, `statx`, `faccessat`/`faccessat2`, `readlinkat`, `getdents64` on translated fds, `chdir`). A supervisor thread performs them on the guest's behalf with the translated path:
      - fds are installed with `SECCOMP_IOCTL_NOTIF_ADDFD` + `SECCOMP_ADDFD_FLAG_SEND`;
@@ -288,6 +294,7 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
      - relative `dirfd`s are resolved through `pidfd_getfd`.
      
      That is one round trip instead of several ptrace stops with register get/set.
+   - Set `SECCOMP_USER_NOTIF_FD_SYNC_WAKE_UP` (Linux ≥ 6.6) where the kernel has it. In SPIKE-10 it was the difference between 1.8× and 5.6× over T0. Without it, T1's gain rests on the co-location policy above.
    - `execve`, mutating path syscalls and rare cases stay on the ptrace path (`SECCOMP_RET_TRACE`). Precedence works out: Android's filter returns ALLOW for these syscalls, and USER_NOTIF and TRACE both rank above ALLOW.
    - In T1, the SIGSYS catch-all (§6.3.1) MAY move from the tracer into a SIGSYS handler that the loader installs in each guest process (sets `x0` in the `ucontext` and returns), with no ptrace stop. A guest program that installs its own SIGSYS handler falls back to the tracer path.
    - T1 is only enabled when its benchmark gates pass (§7). T0 remains the always-available baseline.
@@ -320,6 +327,7 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 ### 6.5 Guest image (rootfs)
 
 - **Base:** Debian 13 "trixie" arm64, built reproducibly with `mmdebstrap` in CI (`rootfs/build.sh`). trixie ships Plasma **6.3.6** (KWin and plasma-mobile). An optional "edge" channel MAY track Debian testing for newer Plasma (sid currently has 6.7).
+  - **Pending O3 / ADR-0003 (proposed):** SPIKE-6 showed that nested KWin only handles a fractional host scale from **6.7** on. ADR-0003 proposes a pinned Debian testing snapshot as the default base. Until it is decided, trixie means integer scaling only (§6.6).
 - **Package set** (minimal, `--no-install-recommends`; the final list lives in `rootfs/packages.txt`):
   - `kwin-wayland`, `plasma-workspace`, `plasma-desktop`, `plasma-mobile`, `xwayland`, `konsole`, `dolphin`, `kate`, `systemsettings`, `breeze`, `pipewire`, `pipewire-pulse`, `wireplumber`, `dbus`, `dbus-user-session`, `fonts-noto-core`, `fonts-noto-color-emoji`, `locales`, `ca-certificates`, `sudo`, `apt`, `xdg-utils`;
   - explicitly **excluded**: `plasma-nm`, NetworkManager, `polkitd` agents, `plasma-discover`, `baloo` indexer, `kdeconnect`, `drkonqi`;
@@ -352,8 +360,10 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 **Scope:** a *minimal* compositor designed for exactly one primary client (KWin), plus `waypipe client` in AVF mode, which acts as a proxy for KWin anyway. It MUST still behave correctly with any well-behaved client, so it can be tested with `foot` and `weston-simple-*` (§10).
 
 - **Globals and protocols:** see Appendix A for the checklist and versions.
-- **Window model:** a single output sized to the `Surface` (physical pixels) and a single **fullscreen** `xdg_toplevel`. The compositor sends configures matching the surface size, which makes KWin's nested output follow resize and rotation **[SPIKE-6]**. Further toplevels (unexpected) are stacked on top; popups and subsurfaces are supported.
-- **Scale:** advertise `wl_output.scale = 1` and `wp_fractional_scale_v1` with the user-selected factor (default from Android density: `densityDpi/160`, rounded to a 1/120 step). KWin's nested output then reports that scale to Plasma.
+- **Window model:** a single output sized to the `Surface` (physical pixels) and a single **fullscreen** `xdg_toplevel`. The compositor sends configures matching the surface size, in **logical** units (physical / scale), which makes KWin's nested output follow resize and rotation (SPIKE-6: GO). Further toplevels (unexpected) are stacked on top; popups and subsurfaces are supported.
+- **Scale:** advertise `wl_output.scale = 1` and `wp_fractional_scale_v1` with the user-selected factor (default from Android density: `densityDpi/160`, rounded to a 1/120 step), plus `wp_viewporter`.
+  - **KWin ≥ 6.7** renders at physical size = logical × scale on its own (SPIKE-6). Its buffer can be up to 1 px smaller than the surface because of rounding. The host presents it 1:1, without resampling, and leaves the remainder transparent.
+  - **KWin < 6.7** ignores fractional scale, and forcing one from inside the guest (`kscreen-doctor`) is lost on resize or crashes KWin. For such images the host MUST round the scale to the nearest integer ≥ 1 and advertise it as `wl_output.scale`.
 - **Buffers**
   - `wl_shm`: memfd-backed pools, mapped once. On commit, copy only the **damaged rectangles** into a triple-buffered AHB swapchain (usage `CPU_WRITE_OFTEN | GPU_SAMPLED_IMAGE | COMPOSER_OVERLAY`) using `AHardwareBuffer_lock` and NEON memcpy, then present.
     - Formats: `ARGB8888` and `XRGB8888`, matching `AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM` / `R8G8B8X8` with a swizzle.
@@ -787,7 +797,7 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 ## 13. Open questions (for the product owner)
 - **O1:** Licensing of Burrow's own code (GPL-3.0-or-later proposed, which suits proot and waypipe).
 - **O2:** Final name and application ID.
-- **O3:** Should the image channel default to Debian stable (Plasma 6.3) or a newer Plasma (Debian testing or Burrow backports)? Proposed: stable by default, "edge" opt-in.
+- **O3:** Should the image channel default to Debian stable (Plasma 6.3) or a newer Plasma (Debian testing or Burrow backports)? SPIKE-6 found that fractional scaling needs KWin ≥ 6.7. **Proposed now (ADR-0003): a pinned Debian testing snapshot by default.**
 - **O4:** Default apps in the base image beyond Konsole, Dolphin and Kate (a browser makes the image ~250 MB bigger).
 - **O5:** Telemetry: proposed **none**. Crash reports stay local and are shared manually.
 
@@ -869,5 +879,6 @@ BURROW_CONTROL=/run/user/1000/burrow/control.sock
 KWIN_COMPOSE=Q                      LIBGL_ALWAYS_SOFTWARE=1     GALLIUM_DRIVER=llvmpipe
 LP_NUM_THREADS=<big+mid cores>      QT_QUICK_BACKEND=<software|unset per SPIKE-7>
 PLASMA_USE_QT_SCALING=1
+GLIBC_TUNABLES=glibc.pthread.rseq=0 # rseq is blocked by Android's filter (SPIKE-2); avoids a trap per thread
 LANG/LC_*=<Android locale>          TZ=<Android timezone>
 ```

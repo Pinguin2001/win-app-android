@@ -1,4 +1,4 @@
-From 5589a11f1dc70e757db6a149afa204cba61d5092 Mon Sep 17 00:00:00 2001
+From 9f91af65861f251915c4065e44330d6f5c59a70b Mon Sep 17 00:00:00 2001
 From: burrow <burrow@localhost>
 Date: Tue, 15 Dec 2026 15:58:11 +0000
 Subject: [PATCH] burrow: exec Strategy B - serve ELF files from sealed memfd
@@ -14,10 +14,10 @@ executable mappings of the rootfs no longer blocks execution
 ---
  src/GNUmakefile                 |   1 +
  src/execve/enter.c              |   3 +-
- src/syscall/burrow_exec_memfd.c | 245 ++++++++++++++++++++++++++++++++
+ src/syscall/burrow_exec_memfd.c | 248 ++++++++++++++++++++++++++++++++
  src/syscall/burrow_exec_memfd.h |  18 +++
  src/syscall/enter.c             |   9 ++
- 5 files changed, 275 insertions(+), 1 deletion(-)
+ 5 files changed, 278 insertions(+), 1 deletion(-)
  create mode 100644 src/syscall/burrow_exec_memfd.c
  create mode 100644 src/syscall/burrow_exec_memfd.h
 
@@ -56,10 +56,10 @@ index 496d014..b3e77c9 100644
  	status = lstat(host_path, &statl);
 diff --git a/src/syscall/burrow_exec_memfd.c b/src/syscall/burrow_exec_memfd.c
 new file mode 100644
-index 0000000..c663e49
+index 0000000..509afc9
 --- /dev/null
 +++ b/src/syscall/burrow_exec_memfd.c
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,248 @@
 +/*
 + * Burrow exec Strategy B (SPEC §6.3, SPIKE-1).
 + *
@@ -76,8 +76,11 @@ index 0000000..c663e49
 + * bounded LRU is M7 work). Non-ELF files are cached as negative entries so
 + * each file is inspected once.
 + */
++#ifndef _GNU_SOURCE
 +#define _GNU_SOURCE
++#endif
 +#include <errno.h>
++#include <limits.h>
 +#include <fcntl.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -203,7 +206,7 @@ index 0000000..c663e49
 +		return -1;
 +	}
 +
-+	snprintf(name, sizeof(name), "burrow:%s", base != NULL ? base + 1 : host_path);
++	snprintf(name, sizeof(name), "burrow:%.56s", base != NULL ? base + 1 : host_path);
 +	mfd = (int) syscall(SYS_memfd_create, name, MFD_CLOEXEC | MFD_ALLOW_SEALING);
 +	if (mfd < 0) {
 +		close(src);
@@ -236,7 +239,7 @@ index 0000000..c663e49
 +int burrow_exec_memfd_substitute(Tracee *tracee, Reg reg, word_t flags)
 +{
 +	char host_path[PATH_MAX];
-+	char proc_path[64];
++	char proc_path[PATH_MAX];
 +	struct stat st;
 +	struct entry *e;
 +	int found = 0;

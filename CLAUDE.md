@@ -35,6 +35,14 @@ cd android && ./gradlew lint testDebugUnitTest assembleDebug
 ci/devhost-plasma-test.sh
 # Rootfs
 rootfs/build.sh --arch arm64 --out out/rootfs   # needs qemu-user-static + binfmt
+# M0 spikes (desktop; docker must be running)
+python3 ci/gen-sigsys-policy.py check            # bionic seccomp lists vs ci/sigsys-policy.tsv
+ci/sigsys-sim.sh                                 # proot + patches under an Android-equivalent TRAP filter
+ci/exec-sim.sh                                   # exec Strategy A vs B on a noexec rootfs (MOUNTOPTS=exec for baseline)
+ci/check-elf-align.sh <apk>                      # 16 KB p_align check of lib/ in an APK
+python3 ci/check-guest-elf-align.py --min 0x4000 <debs-or---root DIR>
+# Spike APK (needs NDK r30, aarch64-linux-gnu-gcc, gawk, docker); device steps: docs/spikes/DEVICE-RUN.md
+native/build-spike-artifacts.sh && (cd android && ./gradlew :spikes:assembleDebug)
 ```
 
 ## Don'ts

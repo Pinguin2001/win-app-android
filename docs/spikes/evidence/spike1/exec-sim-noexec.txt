@@ -1,0 +1,18 @@
+# ci/exec-sim.sh, rootfs on a noexec tmpfs (2026-12-15)
+rootfs on: rw,noexec,relatime,size=2097152k
+== Strategy A
+/bin/true                                      rc=1        7 ms  fatal error: see `proot --help`.
+bash -c echo                                   rc=1        9 ms  fatal error: see `proot --help`.
+python3 (dlopen of extension modules)          rc=1        7 ms  fatal error: see `proot --help`.
+sh pipeline of 50 execs                        rc=1        7 ms  fatal error: see `proot --help`.
+ldd /bin/ls                                    rc=1        9 ms  fatal error: see `proot --help`.
+== Strategy B
+/bin/true                                      rc=0       11 ms  
+bash -c echo                                   rc=0       11 ms  hello from bash
+python3 (dlopen of extension modules)          rc=0      103 ms  python ok <_FuncPtr object at 0x7fe82a8eff50>
+sh pipeline of 50 execs                        rc=0       99 ms  pipeline ok
+ldd /bin/ls                                    rc=0       27 ms  	/lib64/ld-linux-x86-64.so.2 (0x0000500000000000)
+== memfd sharing: two processes map the same libc copy?
+7f4725ec3000-7f4725eeb000 r--p 00000000 00:01 124                        /memfd:burrow:libc.so.6 (deleted)
+7f50584b5000-7f50584dd000 r--p 00000000 00:01 124                        /memfd:burrow:libc.so.6 (deleted)
+exit=0

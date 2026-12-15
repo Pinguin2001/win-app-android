@@ -1,0 +1,18 @@
+# MOUNTOPTS=exec ci/exec-sim.sh: exec-allowed baseline for the Strategy B cost (2026-12-15)
+rootfs on: rw,relatime,size=2097152k
+== Strategy A
+/bin/true                                      rc=0        7 ms  
+bash -c echo                                   rc=0        8 ms  hello from bash
+python3 (dlopen of extension modules)          rc=0       65 ms  python ok <_FuncPtr object at 0x7fb833c3ff50>
+sh pipeline of 50 execs                        rc=0       97 ms  pipeline ok
+ldd /bin/ls                                    rc=0       18 ms  	/lib64/ld-linux-x86-64.so.2 (0x0000500000000000)
+== Strategy B
+/bin/true                                      rc=0        9 ms  
+bash -c echo                                   rc=0       14 ms  hello from bash
+python3 (dlopen of extension modules)          rc=0       89 ms  python ok <_FuncPtr object at 0x7efc00737f50>
+sh pipeline of 50 execs                        rc=0      105 ms  pipeline ok
+ldd /bin/ls                                    rc=0       25 ms  	/lib64/ld-linux-x86-64.so.2 (0x0000500000000000)
+== memfd sharing: two processes map the same libc copy?
+7f06b2def000-7f06b2e17000 r--p 00000000 00:01 2212                       /memfd:burrow:libc.so.6 (deleted)
+7fbca6dc5000-7fbca6ded000 r--p 00000000 00:01 2212                       /memfd:burrow:libc.so.6 (deleted)
+exit=0
