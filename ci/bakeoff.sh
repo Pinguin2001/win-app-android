@@ -3,7 +3,7 @@
 # Builds one image per distro, then a runner image holding all three rootfs + proot,
 # and runs: size, fractional-scale test, Plasma session start (native and under proot),
 # and a path-syscall count. Results: build/bakeoff/results/. x86_64 only (see README).
-# Usage: ci/bakeoff.sh [build|run|all]   (default all). Needs docker.
+# Usage: ci/bakeoff.sh [build|run|apps|all]   (default all = build, run, apps). Needs docker.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 t="$root/tests/bakeoff"; out="$root/build/bakeoff"; mkdir -p "$out/results"
@@ -82,4 +82,15 @@ run() {
   python3 "$t/summarize.py" "$out/results" | tee "$out/results/summary.md"
 }
 
-case $step in build) build ;; run) run ;; all) build; run ;; *) echo "usage: $0 [build|run|all]"; exit 2 ;; esac
+# Workload without KWin (see session.sh): runs on every base.
+run_apps() {
+  for d in debian alpine arch; do
+    for mode in native proot; do
+      runner env WORKLOAD=apps /opt/bake/session.sh "$d" "$mode" 3 > "$out/results/apps-$d-$mode.txt" 2>&1 || true
+    done
+    runner env WORKLOAD=apps /opt/bake/session.sh "$d" strace 1 > "$out/results/apps-syscalls-$d.txt" 2>&1 || true
+  done
+  python3 "$t/summarize.py" "$out/results" | tee "$out/results/summary.md"
+}
+
+case $step in build) build ;; run) run ;; apps) run_apps ;; all) build; run; run_apps ;; *) echo "usage: $0 [build|run|apps|all]"; exit 2 ;; esac
