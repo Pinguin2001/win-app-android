@@ -1,6 +1,6 @@
 # SPIKE-2: seccomp-blocked syscalls (SIGSYS)
 
-**Status:** GO. The handler passes `ci/sigsys-sim.sh` for API 35, 36 and main. One known issue (signal deferral) has a fix planned for M1. **The on-device log is pending** ([DEVICE-RUN.md](DEVICE-RUN.md)).
+**Status:** GO. The handler passes `ci/sigsys-sim.sh` for API 35, 36 and main, including the signal checks added in M1 (finding 1). **The on-device log is pending** ([DEVICE-RUN.md](DEVICE-RUN.md)).
 
 ## Question
 Which syscalls does Android's app seccomp filter trap? Which of them need emulation instead of `-ENOSYS`? Does proot survive every one?
@@ -39,14 +39,16 @@ Which syscalls does Android's app seccomp filter trap? Which of them need emulat
   Burrow reuses it instead of writing a new one ([ADR-0004](../adr/0004-proot-sigsys-and-exec-implementation.md)).
 
 ## Findings and follow-ups
-1. **Signal deferral (bug, fix in M1).**
-   - To emulate a trapped syscall, proot rewrites it, e.g. `accept` → `accept4` or `select` → `pselect6`. It restarts the tracee with `restore_original_regs_after_seccomp_event`, which by design *holds pending signals until the replacement syscall returns*.
-   - A blocking `accept()`, which arm64 glibc issues as the trapped `accept` syscall, can therefore not be interrupted by SIGALRM, SIGTERM or Ctrl-C until a connection arrives.
-   - Fix plan: when the replacement syscall exits with `-ERESTART*`/`-EINTR`, restore the original registers *and* deliver the pending signal. The simulator already reports this as `SIGNAL-DEFERRED`, and M1 turns that into a failure.
+1. **Signal deferral: M0's diagnosis was wrong; the real bug is narrower and fixed in M1.**
+   - **M0 said:** proot holds pending signals until the replacement syscall (`accept` → `accept4`, `select` → `pselect6`) returns, so a blocking `accept()` cannot be interrupted. The simulator reported `SIGNAL-DEFERRED` for `accept` and `select`.
+   - **M1 found:** that was a test artifact. The probe armed its timeout with `alarm(2)`, which Android's **x86_64** filter blocks too, so on the desktop simulator the timer never fired. With `setitimer(2)`, upstream proot passes: the replacement exits with `-ERESTARTSYS`, proot restores the original registers, and the guest gets `EINTR` (or, with `SA_RESTART`, re-issues the trapped syscall, which is emulated again).
+   - **The real bug:** a signal whose delivery-stop comes *after* proot rewrote the trapped syscall but *before* the replacement is entered was held back until the replacement returned. A stress test (USR1 at a random 0–200 µs point around a trapped `accept`, USR2 50 ms later) held back **141 of 600** signals; natively, none. A second, related flaw: the held signal was not even redelivered at the replacement's exit, only at some later sysexit stop.
+   - **Fix:** `patches/proot/0003`. In that window proot cancels the rewrite (restores the trapped syscall's registers with the instruction pointer still on the trap) and delivers the signal; after the handler the guest re-issues its syscall, which is emulated afresh. Held chain signals are redelivered at the replacement's exit. Result: **0 of 600** held back. No cost on the syscall path (only the signal-delivery-stop branch changed).
+   - **Tests:** `sigsys-probe` now has an `EINTR` check, an `SA_RESTART` check and a 200-run signal-race check. `ci/sigsys-sim.sh` fails on any held-back signal; unpatched proot fails it (51 of 200 held back).
 2. **`--sysvipc` is required** in the proot invocation; otherwise SysV shm (used by X11/Xwayland MIT-SHM and some Qt paths) returns `ENOSYS`. Added to SPEC §6.3.
 3. **`rseq`** is blocked. Set `GLIBC_TUNABLES=glibc.pthread.rseq=0` in the session environment so glibc never tries it. Added to Appendix D.
 4. **`kcmp`** returns `ENOSYS`. Mesa/Turnip use it to compare fds; verify in M5.
-5. **Upstream:** the deferral fix is a genuine proot bug fix. It is kept as a Burrow patch and offered to Termux only after device testing, as their contribution rules require.
+5. **Upstream:** the signal fix (0003) is a genuine proot bug fix. It is kept as a Burrow patch and offered to Termux only after device testing, as their contribution rules require.
 
 ## Decision
-GO. M1 ships the upstream handler plus the logging patch and the deferral fix, with `--sysvipc` and the rseq tunable. SPIKE-2 stays open only for the on-device `BURROW_SIGSYS_LOG` capture of a full Plasma session (M3).
+GO. M1 ships the upstream handler plus the logging patch and the signal fix (0003), with `--sysvipc` and the rseq tunable. SPIKE-2 stays open only for the on-device `BURROW_SIGSYS_LOG` capture of a full Plasma session (M3).

@@ -8,7 +8,7 @@ Device runs for every ⧗ item: [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md
 | Spike | Status | Report | Decision / evidence |
 |---|---|---|---|
 | SPIKE-1 proot exec strategy (A direct / B memfd) per primary device | ⧗ | [SPIKE-1](spikes/SPIKE-1-exec-strategy.md) | B prototyped (`patches/proot/0002`). On a noexec rootfs: A fails, B passes 5/5 workloads, memfd pages shared ([evidence](spikes/evidence/spike1/exec-sim-noexec.txt)). Per-device strategy pending |
-| SPIKE-2 seccomp syscall gaps | ☑ (device log ⧗) | [SPIKE-2](spikes/SPIKE-2-sigsys.md) | GO. `ci/sigsys-sim.sh` PASS: 0 SIGSYS deaths for API 35/36/main ([evidence](spikes/evidence/spike2/sigsys-sim-x86_64.txt)). Signal-deferral bug → M1 |
+| SPIKE-2 seccomp syscall gaps | ☑ (device log ⧗) | [SPIKE-2](spikes/SPIKE-2-sigsys.md) | GO. `ci/sigsys-sim.sh` PASS: 0 SIGSYS deaths for API 35/36/main ([evidence](spikes/evidence/spike2/sigsys-sim-x86_64.txt)). Signal fix: `patches/proot/0003` (M1) |
 | SPIKE-3 AVF custom VM from third-party app | ⧗ (open) | [SPIKE-3](spikes/SPIKE-3-avf-custom-vm.md) | API-surface probe in the APK; boot test at M8 |
 | SPIKE-4 AVF virtio-gpu for custom VMs | ☐ (open) | [SPIKE-4](spikes/SPIKE-4-avf-gpu.md) | Deferred to M8 |
 | SPIKE-5 16 KB page size | ☑ (runtime ⧗) | [SPIKE-5](spikes/SPIKE-5-16k-pages.md) | GO: 3054 guest ELF files, 0 below 0x4000 ([evidence](spikes/evidence/spike5-elf-align.txt)); APK 4/4 aligned (`ci/check-elf-align.sh`). Pixel 16 KB boot pending |
@@ -61,7 +61,7 @@ _(Manual steps for a human to run on hardware, with expected results.)_
 | Check | Device | Expected | Feeds |
 |---|---|---|---|
 | **Run all** → `spike1_exec_strategy_A` / `_B` (+ `spike1_exec_loop_*`) | Tab S9, Pixel 9 | B passes all; A passes unless `avc: denied … execute` appears in logcat | SPIKE-1 |
-| **Run all** → `spike2_sigsys_*` | both | 0 SIGSYS deaths; deferral warning on `accept` expected until the M1 fix | SPIKE-2 |
+| **Run all** → `spike2_sigsys_*` | both | 0 SIGSYS deaths; `accept-interrupt`, `accept-restart` and `signal-race` checks ok (needs artifacts rebuilt after M1 patch 0003) | SPIKE-2 |
 | **Run all** → `spike10_*` (probe + bench) | both | `seccomp_new_listener`, `pidfd_getfd`, `process_vm_readv` ok; record `user_notif_sync_wake_up` and the p50s | SPIKE-10 |
 | **AVF** after `pm grant` → `spike3_avf` | Pixel 9 (and Tab S9 for the negative result) | Pixel: manager present, custom-image config class present | SPIKE-3/4 |
 | 16 KB page-size boot, then **Run all** | Pixel 9 | `kernel_page_size` 16384, exec and SIGSYS probes still pass | SPIKE-5 |

@@ -2,7 +2,8 @@
  * sigsys-probe: call every syscall the Android app filter blocks and check
  * that the process survives (proot must turn SIGSYS into an errno or an
  * emulation). Each call runs in its own forked child with zero arguments.
- * The child arms alarm(1); a call that blocks inside an emulation must be
+ * The child arms a 1 s ITIMER_REAL (setitimer, not alarm: alarm(2) is itself
+ * blocked on x86_64 Android, so the timer would never fire under the simulator); a call that blocks inside an emulation must be
  * interrupted by SIGALRM like a native call would be. If the parent has to
  * SIGKILL it after 3 s, the signal was deferred by the tracer: reported as
  * SIGNAL-DEFERRED (a correctness bug, counted separately from SIGSYS deaths).
@@ -21,6 +22,7 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -59,36 +61,24 @@ static void on_alarm(int sig)
 	(void) sig;
 }
 
-/*
- * Targeted check: a blocking accept(2) that the tracer re-issues as accept4(2)
- * after SIGSYS must still be interrupted by a signal (EINTR without SA_RESTART).
- * Returns 0 ok, 1 wrong result, 3 signal deferred, -1 not applicable.
- */
-static int check_accept_interrupt(void)
+/* SIGALRM after @ms milliseconds.  Not alarm(2): Android's x86_64 filter blocks it. */
+static void arm_timer(long ms)
 {
-	int nr = -1;
-	for (int i = 0; i < BURROW_BLOCKED_COUNT; i++)
-		if (strcmp(burrow_blocked_syscalls[i].name, "accept") == 0)
-			nr = burrow_blocked_syscalls[i].nr;
-	if (nr < 0)
-		return -1;
+	struct itimerval it = { .it_value = { ms / 1000, (ms % 1000) * 1000 } };
+	setitimer(ITIMER_REAL, &it, NULL);
+}
 
-	pid_t pid = fork();
-	if (pid == 0) {
-		struct sigaction sa = { .sa_handler = on_alarm };
-		struct sockaddr_un addr = { .sun_family = AF_UNIX };
-		int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-		snprintf(addr.sun_path, sizeof(addr.sun_path), "/tmp/burrow-probe-%d.sock", (int) getpid());
-		unlink(addr.sun_path);
-		if (fd < 0 || bind(fd, (struct sockaddr *) &addr, sizeof(addr)) != 0 || listen(fd, 1) != 0)
-			_exit(1);
-		sigaction(SIGALRM, &sa, NULL); /* no SA_RESTART */
-		alarm(1);
-		long r = syscall(nr, fd, 0, 0);
-		int e = errno;
-		unlink(addr.sun_path);
-		_exit(r == -1 && e == EINTR ? 0 : 1);
-	}
+static int blocked_nr(const char *name)
+{
+	for (int i = 0; i < BURROW_BLOCKED_COUNT; i++)
+		if (strcmp(burrow_blocked_syscalls[i].name, name) == 0)
+			return burrow_blocked_syscalls[i].nr;
+	return -1;
+}
+
+/* Wait up to 3 s for @pid; returns 3 on timeout (killed), else 0 if it exited 0, else 1. */
+static int wait_child(pid_t pid)
+{
 	int status, waited = 0;
 	for (;;) {
 		if (waitpid(pid, &status, WNOHANG) == pid)
@@ -102,6 +92,149 @@ static int check_accept_interrupt(void)
 		waited += 10;
 	}
 	return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : 1;
+}
+
+static int listen_unix(struct sockaddr_un *addr, const char *tag)
+{
+	int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	addr->sun_family = AF_UNIX;
+	snprintf(addr->sun_path, sizeof(addr->sun_path), "/tmp/burrow-probe-%s-%d.sock", tag, (int) getpid());
+	unlink(addr->sun_path);
+	if (fd < 0 || bind(fd, (struct sockaddr *) addr, sizeof(*addr)) != 0 || listen(fd, 1) != 0)
+		return -1;
+	return fd;
+}
+
+/*
+ * Targeted check: a blocking accept(2) that the tracer re-issues as accept4(2)
+ * after SIGSYS must still be interrupted by a signal (EINTR without SA_RESTART).
+ * Returns 0 ok, 1 wrong result, 3 signal deferred, -1 not applicable.
+ */
+static int check_accept_interrupt(void)
+{
+	int nr = blocked_nr("accept");
+	if (nr < 0)
+		return -1;
+
+	pid_t pid = fork();
+	if (pid == 0) {
+		struct sigaction sa = { .sa_handler = on_alarm };
+		struct sockaddr_un addr;
+		int fd = listen_unix(&addr, "eintr");
+		if (fd < 0)
+			_exit(1);
+		sigaction(SIGALRM, &sa, NULL); /* no SA_RESTART */
+		arm_timer(500);
+		long r = syscall(nr, fd, 0, 0);
+		int e = errno;
+		unlink(addr.sun_path);
+		_exit(r == -1 && e == EINTR ? 0 : 1);
+	}
+	return wait_child(pid);
+}
+
+/*
+ * With SA_RESTART the kernel restarts the interrupted call.  The restart
+ * re-executes the guest's original (trapped) accept, which the tracer must
+ * emulate again; a client connecting after the signal must then be accepted.
+ * Returns 0 ok, 1 wrong result, 3 hung, -1 not applicable.
+ */
+static int check_accept_restart(void)
+{
+	int nr = blocked_nr("accept");
+	if (nr < 0)
+		return -1;
+
+	pid_t pid = fork();
+	if (pid == 0) {
+		struct sigaction sa = { .sa_handler = on_alarm, .sa_flags = SA_RESTART };
+		struct sockaddr_un addr;
+		int fd = listen_unix(&addr, "restart");
+		if (fd < 0)
+			_exit(1);
+		sigaction(SIGALRM, &sa, NULL);
+		if (fork() == 0) {
+			nanosleep(&(struct timespec){ .tv_nsec = 800 * 1000 * 1000 }, NULL);
+			int c = socket(AF_UNIX, SOCK_STREAM, 0);
+			_exit(connect(c, (struct sockaddr *) &addr, sizeof(addr)) == 0 ? 0 : 1);
+		}
+		arm_timer(300);
+		long r = syscall(nr, fd, 0, 0);
+		unlink(addr.sun_path);
+		_exit(r >= 0 ? 0 : 1);
+	}
+	return wait_child(pid);
+}
+
+static volatile sig_atomic_t race_seq, race_h1, race_h2;
+static void race_on1(int sig) { (void) sig; race_h1 = ++race_seq; }
+static void race_on2(int sig) { (void) sig; race_h2 = ++race_seq; }
+
+/*
+ * Signal race: SIGUSR1 is sent at a random point (0-200 us after a go byte)
+ * around a blocking emulated accept; SIGUSR2 follows 50 ms later as a rescue.
+ * Natively USR1's handler always runs before USR2's.  If the tracer catches
+ * USR1 after rewriting the trapped syscall but before the replacement is
+ * entered, it must deliver it then, not hold it back until the replacement
+ * returns (here: until USR2).  Returns the number of held-back signals
+ * (0 ok), or -1 when not applicable.
+ */
+static int check_signal_race(int iterations)
+{
+	int nr = blocked_nr("accept");
+	if (nr < 0)
+		return -1;
+
+	pid_t pid = fork();
+	if (pid != 0) {
+		int status;
+		waitpid(pid, &status, 0);
+		return WIFEXITED(status) ? WEXITSTATUS(status) : iterations;
+	}
+
+	struct sigaction a1 = { .sa_handler = race_on1 }, a2 = { .sa_handler = race_on2 };
+	struct sockaddr_un addr;
+	int fd = listen_unix(&addr, "race"), go[2], ack[2], held = 0;
+	pid_t self = getpid();
+	if (fd < 0 || pipe(go) != 0 || pipe(ack) != 0)
+		_exit(iterations);
+	sigaction(SIGUSR1, &a1, NULL);
+	sigaction(SIGUSR2, &a2, NULL);
+	pid_t sender = fork();
+	if (sender == 0) {
+		unsigned char d;
+		while (read(go[0], &d, 1) == 1) {
+			struct timespec t0, t;
+			clock_gettime(CLOCK_MONOTONIC, &t0);
+			do
+				clock_gettime(CLOCK_MONOTONIC, &t);
+			while ((t.tv_sec - t0.tv_sec) * 1000000000L + (t.tv_nsec - t0.tv_nsec) < d * 1000L);
+			kill(self, SIGUSR1);
+			nanosleep(&(struct timespec){ .tv_nsec = 50 * 1000 * 1000 }, NULL);
+			kill(self, SIGUSR2);
+			if (write(ack[1], &d, 1) != 1)
+				_exit(1);
+		}
+		_exit(0);
+	}
+	srand(1);
+	for (int i = 0; i < iterations; i++) {
+		unsigned char d = rand() % 200, x;
+		race_seq = race_h1 = race_h2 = 0;
+		if (write(go[1], &d, 1) != 1)
+			break;
+		syscall(nr, fd, 0, 0);
+		while (read(ack[0], &x, 1) != 1)
+			;
+		for (int j = 0; j < 100 && !(race_h1 && race_h2); j++)
+			nanosleep(&(struct timespec){ .tv_nsec = 2 * 1000 * 1000 }, NULL);
+		if (race_h2 && (!race_h1 || race_h1 > race_h2))
+			held++;
+	}
+	kill(sender, SIGKILL);
+	waitpid(sender, NULL, 0);
+	unlink(addr.sun_path);
+	_exit(held > 255 ? 255 : held);
 }
 
 int main(int argc, char **argv)
@@ -132,7 +265,7 @@ int main(int argc, char **argv)
 		}
 		if (pid == 0) {
 			long r;
-			alarm(1);
+			arm_timer(1000);
 			errno = 0;
 			r = syscall(s->nr, 0, 0, 0, 0, 0, 0);
 			printf("%-28s ret=%ld errno=%d (%s)\n", s->name, r, r < 0 ? errno : 0,
@@ -187,6 +320,18 @@ int main(int argc, char **argv)
 		deferred++;
 	if (acc == 1)
 		bad++;
+	int rst = check_accept_restart();
+	if (rst >= 0)
+		printf("accept-restart check (SA_RESTART): %s\n", rst == 0 ? "ok (restarted, accepted)" : rst == 3 ? "HUNG" : "WRONG RESULT");
+	if (rst == 3)
+		deferred++;
+	if (rst == 1)
+		bad++;
+	int race = check_signal_race(200);
+	if (race >= 0)
+		printf("signal-race check (200 runs): %s (%d held back)\n", race == 0 ? "ok" : "SIGNAL-DEFERRED", race);
+	if (race > 0)
+		deferred++;
 
 	printf("\nsummary: %d blocked syscalls, %d handled, %d interrupted-by-SIGALRM, %d SIGNAL-DEFERRED, %d SIGSYS deaths, %d other deaths, %d skipped\n",
 	       BURROW_BLOCKED_COUNT, handled, timeouts, deferred, trapped, bad, skips);

@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burrow <burrow@localhost>
+Date: Tue, 15 Dec 2026 20:33:49 +0000
+Subject: [PATCH] burrow: deliver signals that arrive before a seccomp
+ replacement syscall
+
+To emulate a syscall Android's seccomp filter traps (accept, select,
+...), proot rewrites it into an allowed one (accept4, pselect6, ...)
+and restarts the tracee on it.  A signal whose delivery-stop came
+before that replacement was entered was held back until the
+replacement returned, so a blocking accept4(2) or pselect6(2) kept
+waiting for an event other than the signal: SIGCHLD, SIGTERM or
+Ctrl-C could be delayed indefinitely.  Under a stress test, 141 of
+600 signals sent around a trapped accept(2) were held back.
+
+Cancel the rewrite instead: restore the trapped syscall's registers,
+leave the instruction pointer on the trap instruction and deliver
+the signal.  When the handler returns, the guest re-issues its
+syscall, which traps and is emulated afresh -- what it would see
+had the signal arrived just before its syscall.
+
+Also redeliver a signal suppressed during a syscall chain at the
+exit of a restarted replacement, which ends the chain: the flag
+that excluded it is cleared only after this check, so the signal
+waited for some later sysexit stop.
+---
+ src/tracee/event.c   | 23 ++++++++++++++++++++++-
+ src/tracee/seccomp.c | 29 +++++++++++++++++++++++++++++
+ src/tracee/seccomp.h |  1 +
+ 3 files changed, 52 insertions(+), 1 deletion(-)
+
+diff --git a/src/tracee/event.c b/src/tracee/event.c
+index bdd23a9..3f6202c 100644
+--- a/src/tracee/event.c
++++ b/src/tracee/event.c
+@@ -658,7 +658,14 @@ int handle_tracee_event(Tracee *tracee, int tracee_status)
+ 
+ 					/* Redeliver signal suppressed during
+ 					 * syscall chain once it's finished.  */
+-					if (tracee->chain.suppressed_signal && tracee->chain.syscalls == NULL && !tracee->restore_original_regs_after_seccomp_event) {
++					/* Burrow: also at the exit of a syscall
++					 * restarted after a seccomp SIGSYS, which
++					 * ends that restart (its flag is cleared
++					 * when the registers are pushed, after
++					 * this), else the signal waits for some
++					 * later sysexit stop, maybe forever under
++					 * seccomp acceleration.  */
++					if (tracee->chain.suppressed_signal && tracee->chain.syscalls == NULL) {
+ 						signal = tracee->chain.suppressed_signal;
+ 						tracee->chain.suppressed_signal = 0;
+ 						VERBOSE(tracee, 6, "vpid %" PRIu64 ": redelivering suppressed signal %d", tracee->vpid, signal);
+@@ -887,6 +894,20 @@ int handle_tracee_event(Tracee *tracee, int tracee_status)
+ 		}
+ 
+ 		default:
++			/* Burrow: a signal-delivery-stop can only come before
++			 * a syscall is entered or after it exited, and the
++			 * exit of a syscall restarted after a seccomp SIGSYS
++			 * clears this flag.  So the replacement syscall was
++			 * not entered yet: cancel the rewrite and deliver the
++			 * signal now rather than hold it back across a
++			 * possibly blocking replacement (SPIKE-2).  */
++			if (tracee->chain.syscalls == NULL && tracee->restore_original_regs_after_seccomp_event) {
++				VERBOSE(tracee, 5,
++					"vpid %" PRIu64 ": signal %d before the seccomp replacement syscall: re-issuing the original after it",
++					tracee->vpid, signal);
++				cancel_restart_after_seccomp(tracee);
++				break;
++			}
+ 			/* Deliver this signal as-is,
+ 			 * unless we're chaining syscall.  */
+ 			if (tracee->chain.syscalls != NULL || tracee->restore_original_regs_after_seccomp_event) {
+diff --git a/src/tracee/seccomp.c b/src/tracee/seccomp.c
+index 3f46a19..d6063a7 100644
+--- a/src/tracee/seccomp.c
++++ b/src/tracee/seccomp.c
+@@ -55,6 +55,35 @@ void restart_syscall_after_seccomp(Tracee* tracee) {
+ 	push_specific_regs(tracee, false);
+ }
+ 
++/**
++ * Burrow: undo restart_syscall_after_seccomp() before the replacement
++ * syscall was entered, because a signal is about to be delivered.  The
++ * registers become those of the trapped syscall again, with the
++ * instruction pointer still on the trap instruction: once the signal
++ * handler returns (or right away, for an ignored signal) the guest
++ * re-issues its original syscall, which traps and is emulated afresh.
++ * This is what the guest would see had the signal arrived just before
++ * its syscall, instead of the signal being held back until the
++ * replacement -- possibly a blocking accept4(2) or pselect6(2) --
++ * returns for some other reason.
++ */
++void cancel_restart_after_seccomp(Tracee *tracee)
++{
++	word_t instr_pointer = peek_reg(tracee, CURRENT, INSTR_POINTER);
++
++	memcpy(&tracee->_regs[CURRENT], &tracee->_regs[ORIGINAL_SECCOMP_REWRITE],
++	       sizeof(tracee->_regs[CURRENT]));
++	poke_reg(tracee, INSTR_POINTER, instr_pointer);
++#if defined(ARCH_X86_64)
++	tracee->_regs[CURRENT].orig_rax = tracee->_regs[CURRENT].rax;
++#elif defined(ARCH_X86)
++	tracee->_regs[CURRENT].orig_eax = tracee->_regs[CURRENT].eax;
++#endif
++	tracee->_regs_were_changed = true;
++	tracee->restore_original_regs_after_seccomp_event = false;
++	push_specific_regs(tracee, false);
++}
++
+ /**
+  * Set specified result (negative for errno) and do not restart syscall.
+  */
+diff --git a/src/tracee/seccomp.h b/src/tracee/seccomp.h
+index 61d9c1c..d4095e6 100644
+--- a/src/tracee/seccomp.h
++++ b/src/tracee/seccomp.h
+@@ -17,6 +17,7 @@ struct compat_statfs {
+ };
+ 
+ void restart_syscall_after_seccomp(Tracee* tracee);
++void cancel_restart_after_seccomp(Tracee *tracee);
+ void set_result_after_seccomp(Tracee *tracee, word_t result);
+ int handle_seccomp_event(Tracee* tracee);
+ void fix_and_restart_enosys_syscall(Tracee* tracee);
+-- 
+2.43.0
+

@@ -1,29 +1,13 @@
-# ci/sigsys-sim.sh on x86_64 (kernel 6.18.44-fc-v1782), 2026-12-15
 checked 110 arm64-blocked syscalls across API 35, 36, main: 0 error(s)
-API 35 proot (plain): summary: 160 blocked syscalls, 157 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 3
-    select                       SIGNAL-DEFERRED (blocked in emulation, SIGALRM not delivered)
-    accept-interrupt check: SIGNAL-DEFERRED
-    summary: 160 blocked syscalls, 157 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped
-API 35 proot -0 --sysvipc: summary: 160 blocked syscalls, 157 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 3
-    select                       SIGNAL-DEFERRED (blocked in emulation, SIGALRM not delivered)
-    accept-interrupt check: SIGNAL-DEFERRED
-    summary: 160 blocked syscalls, 157 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped
-API 36 proot (plain): summary: 156 blocked syscalls, 153 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 3
-    select                       SIGNAL-DEFERRED (blocked in emulation, SIGALRM not delivered)
-    accept-interrupt check: SIGNAL-DEFERRED
-    summary: 156 blocked syscalls, 153 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped
-API 36 proot -0 --sysvipc: summary: 156 blocked syscalls, 153 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 3
-    select                       SIGNAL-DEFERRED (blocked in emulation, SIGALRM not delivered)
-    accept-interrupt check: SIGNAL-DEFERRED
-    summary: 156 blocked syscalls, 153 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped
-API main proot (plain): summary: 159 blocked syscalls, 156 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 3
-    select                       SIGNAL-DEFERRED (blocked in emulation, SIGALRM not delivered)
-    accept-interrupt check: SIGNAL-DEFERRED
-    summary: 159 blocked syscalls, 156 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped
-API main proot -0 --sysvipc: summary: 159 blocked syscalls, 156 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 3
-    select                       SIGNAL-DEFERRED (blocked in emulation, SIGALRM not delivered)
-    accept-interrupt check: SIGNAL-DEFERRED
-    summary: 159 blocked syscalls, 156 handled, 0 interrupted-by-SIGALRM, 2 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped
-sigsys-sim: WARNING: signal deferral in blocking emulations (known proot issue, see docs/spikes/SPIKE-2)
-sigsys-sim: PASS (no process died of SIGSYS)
-exit=0
+API 35 proot (plain): summary: 160 blocked syscalls, 157 handled, 1 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 0
+API 35 proot -0 --sysvipc: summary: 160 blocked syscalls, 157 handled, 1 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 0
+API 36 proot (plain): summary: 156 blocked syscalls, 153 handled, 1 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 0
+API 36 proot -0 --sysvipc: summary: 156 blocked syscalls, 153 handled, 1 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 0
+API main proot (plain): summary: 159 blocked syscalls, 156 handled, 1 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 0
+API main proot -0 --sysvipc: summary: 159 blocked syscalls, 156 handled, 1 interrupted-by-SIGALRM, 0 SIGNAL-DEFERRED, 0 SIGSYS deaths, 0 other deaths, 2 skipped -> exit 0
+sigsys-sim: PASS (no process died of SIGSYS; signals interrupt and restart emulated calls)
+
+== probe checks (API main, session options)
+accept-interrupt check: ok (EINTR)
+accept-restart check (SA_RESTART): ok (restarted, accepted)
+signal-race check (200 runs): ok (0 held back)

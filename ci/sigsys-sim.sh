@@ -16,7 +16,7 @@ python3 "$root/ci/gen-sigsys-policy.py" check
 proot="$("$root/ci/build-proot-host.sh" "$build/proot")"
 export PROOT_TMP_DIR="$build/tmp"; mkdir -p "$PROOT_TMP_DIR"
 
-fail=0; deferred=0
+fail=0
 for api in 35 36 main; do
   d="$build/$api"; mkdir -p "$d"
   python3 "$root/ci/gen-sigsys-policy.py" emit-c --arch "$arch" --api "$api" > "$d/blocked.h"
@@ -33,8 +33,11 @@ for api in 35 36 main; do
     BURROW_SIGSYS_LOG=1 "$proot" $opts -r / "$d/sigsys-sim" "$d/sigsys-probe" > "$log" 2>&1; rc=$?
     set -e
     echo "API $api proot ${opts:-(plain)}: $(grep '^summary' "$log" || echo 'no summary') -> exit $rc"
-    case "$rc" in 0) ;; 3) deferred=1; grep -E "SIGNAL-DEFERRED" "$log" | sed "s/^/    /" ;; *) fail=1; grep -E "KILLED" "$log" | head -20 || true ;; esac
+    case "$rc" in
+      0) ;;
+      3) fail=1; grep -E "SIGNAL-DEFERRED|HUNG" "$log" | sed "s/^/    /" ;;  # a signal could not interrupt an emulated call
+      *) fail=1; grep -E "KILLED|WRONG" "$log" | head -20 || true ;;
+    esac
   done
 done
-[ "$deferred" -eq 0 ] || echo "sigsys-sim: WARNING: signal deferral in blocking emulations (known proot issue, see docs/spikes/SPIKE-2)"
-[ "$fail" -eq 0 ] && echo "sigsys-sim: PASS (no process died of SIGSYS)" || { echo "sigsys-sim: FAIL"; exit 1; }
+[ "$fail" -eq 0 ] && echo "sigsys-sim: PASS (no process died of SIGSYS; signals interrupt and restart emulated calls)" || { echo "sigsys-sim: FAIL"; exit 1; }

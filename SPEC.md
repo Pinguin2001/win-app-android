@@ -245,7 +245,7 @@ Zygote installs a seccomp filter in every app process, and guest processes inher
 
 When filters stack, the highest-precedence action wins, and TRAP beats proot's own `SECCOMP_RET_TRACE`. So proot cannot rely on its seccomp acceleration to see these syscalls. It MUST handle them at the **signal-delivery-stop**, before the guest ever sees the signal.
 
-**Mechanism.** Termux's proot already implements steps 1–3 and 5 (`src/tracee/seccomp.c`), and Burrow reuses it (ADR-0004). Burrow's patches in `patches/proot/` add step 4 and the signal-deferral fix below:
+**Mechanism.** Termux's proot already implements steps 1–3 and 5 (`src/tracee/seccomp.c`), and Burrow reuses it (ADR-0004). Burrow's patches in `patches/proot/` add step 4 and the signal fix below (0003):
 1. On a ptrace signal-delivery-stop for `SIGSYS`, call `PTRACE_GETSIGINFO`. If `si_code != SYS_SECCOMP`, pass the signal through unchanged.
 2. Read `si_syscall`, `si_arch` and `si_call_addr`. Look up the syscall number in the **policy table** (below).
 3. Apply the policy. Write the result into the return register (`x0`) through `PTRACE_SETREGSET`/`NT_PRSTATUS`, so execution resumes *after* the `svc` instruction. Resume the tracee with signal 0, which **suppresses SIGSYS**.
@@ -254,7 +254,10 @@ When filters stack, the highest-precedence action wins, and TRAP beats proot's o
 
 The handler MUST work whether or not proot's seccomp acceleration is active, and on every thread (`PTRACE_O_TRACECLONE` is already set by proot).
 
-**Signals during emulation (MUST, M1).** When proot emulates a trapped syscall by restarting the tracee into a replacement (`accept` → `accept4`, `select` → `pselect6`, `poll` → `ppoll`, …), upstream holds pending signals back until the replacement returns. A blocking emulated call is then uninterruptible: on arm64, glibc's `accept()` is affected. Burrow's patch MUST deliver the signal when the replacement returns `-EINTR`/`-ERESTART*`, after restoring the original registers. `sigsys-probe`'s accept-interrupt check MUST pass (SPIKE-2).
+**Signals during emulation (MUST, M1).** proot emulates some trapped syscalls by rewriting them into allowed replacements (`accept` → `accept4`, `select` → `pselect6`, `poll` → `ppoll`, …) and restarting the tracee on them. A signal MUST interrupt a blocking replacement exactly as it would the original:
+- **During the replacement:** upstream already handles this. The replacement exits with `-ERESTART*` before the signal-delivery-stop, the original registers are restored, and the kernel then returns `EINTR` or restarts the original (trapped) syscall, which is emulated again.
+- **Between the rewrite and the replacement's entry:** upstream held the signal back until the replacement returned, so a blocking `accept4`/`pselect6` ignored it. Burrow's patch `patches/proot/0003` cancels the rewrite instead and delivers the signal; the guest re-issues its syscall after the handler (SPIKE-2).
+- `sigsys-probe` checks `EINTR`, `SA_RESTART` and a 200-run signal race, and `ci/sigsys-sim.sh` fails on any held-back signal.
 
 **Policy table** (`ci/sigsys-policy.tsv`, reviewed by hand and checked by `ci/gen-sigsys-policy.py check`; the behavior itself lives in proot's handler and extensions):
 - **Source of truth for "what can trap":** bionic's `SYSCALLS.TXT`, `SECCOMP_ALLOWLIST_{APP,COMMON}.TXT` and `SECCOMP_BLOCKLIST_{APP,COMMON}.TXT`, vendored in `third_party/bionic-seccomp/` for every API level from 35 up to `main`. CI fails when a new Android release adds a blocked syscall that has no policy entry, or when an `EXT:` entry names an extension that does not handle it.
