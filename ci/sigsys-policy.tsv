@@ -1,0 +1,113 @@
+# Burrow's reviewed policy for every syscall Android's app seccomp filter traps on arm64 (API 35, 36, main).
+# Format: name<TAB>class<TAB>note. Classes: EMULATED (proot core), EXT:<extension> (needs that proot option),
+# ENOSYS (proot's default answer; caller falls back), UNUSED. Checked by: python3 ci/gen-sigsys-policy.py check
+lookup_dcookie	ENOSYS	ENOSYS
+umount2	EMULATED	emulated
+mount	EMULATED	emulated bind mounts (bubblewrap-style helpers proceed)
+nfsservctl	ENOSYS	ENOSYS
+chroot	EMULATED	emulated (path-only); fake_id0 also handles it
+vhangup	ENOSYS	ENOSYS
+acct	ENOSYS	ENOSYS
+set_robust_list	EMULATED	ENOSYS; glibc disables robust lists after the first failure (once per process)
+get_robust_list	ENOSYS	ENOSYS
+kexec_load	ENOSYS	ENOSYS
+init_module	ENOSYS	ENOSYS
+delete_module	ENOSYS	ENOSYS
+clock_settime	ENOSYS	ENOSYS
+syslog	ENOSYS	ENOSYS: dmesg fails cleanly
+reboot	ENOSYS	ENOSYS
+setregid	EXT:fake_id0	emulated by fake_id0 (active with -0 or --change-id); ENOSYS otherwise
+setgid	EXT:fake_id0	emulated by fake_id0 (active with -0 or --change-id); ENOSYS otherwise
+setreuid	EXT:fake_id0	emulated by fake_id0 (active with -0 or --change-id); ENOSYS otherwise
+setuid	EXT:fake_id0	emulated by fake_id0 (active with -0 or --change-id); ENOSYS otherwise
+setresgid	EMULATED	fake_id0 / -EPERM without it
+setfsuid	EXT:fake_id0	emulated by fake_id0 (active with -0 or --change-id); ENOSYS otherwise
+setfsgid	EXT:fake_id0	emulated by fake_id0 (active with -0 or --change-id); ENOSYS otherwise
+setgroups	EMULATED	faked success
+sethostname	ENOSYS	ENOSYS: hostname is fixed per session
+setdomainname	ENOSYS	ENOSYS
+settimeofday	ENOSYS	ENOSYS: guest cannot set the clock
+adjtimex	ENOSYS	ENOSYS
+mq_open	ENOSYS	ENOSYS: POSIX mqueue unsupported
+mq_unlink	ENOSYS	ENOSYS
+mq_timedsend	ENOSYS	ENOSYS
+mq_timedreceive	ENOSYS	ENOSYS
+mq_notify	ENOSYS	ENOSYS
+mq_getsetattr	ENOSYS	ENOSYS
+msgget	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+msgctl	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+msgrcv	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+msgsnd	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+semget	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+semctl	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+semtimedop	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+semop	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+shmget	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+shmctl	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+shmat	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+shmdt	EXT:sysvipc	emulated by --sysvipc (needed for X11 MIT-SHM via Xwayland)
+accept	EMULATED	rewritten to accept4
+add_key	ENOSYS	ENOSYS: kernel keyring unavailable (kwallet/gnome-keyring do not need it)
+request_key	ENOSYS	ENOSYS
+keyctl	ENOSYS	ENOSYS
+swapon	ENOSYS	ENOSYS
+swapoff	ENOSYS	ENOSYS
+remap_file_pages	ENOSYS	ENOSYS
+mbind	ENOSYS	ENOSYS
+get_mempolicy	ENOSYS	ENOSYS
+set_mempolicy	ENOSYS	ENOSYS
+migrate_pages	ENOSYS	ENOSYS
+move_pages	ENOSYS	ENOSYS
+arch_specific_syscall	UNUSED	not a real syscall (asm-generic placeholder)
+fanotify_init	ENOSYS	ENOSYS: file watchers use inotify
+fanotify_mark	ENOSYS	ENOSYS
+name_to_handle_at	ENOSYS	ENOSYS: systemd/udev only; not used without systemd
+open_by_handle_at	ENOSYS	ENOSYS
+clock_adjtime	ENOSYS	ENOSYS
+kcmp	ENOSYS	ENOSYS: Mesa os_same_file_description() falls back; verify with Turnip in M5
+finit_module	ENOSYS	ENOSYS
+pkey_mprotect	ENOSYS	ENOSYS
+pkey_alloc	ENOSYS	ENOSYS: glibc pkey_alloc reports unsupported
+pkey_free	ENOSYS	ENOSYS
+io_pgetevents	ENOSYS	ENOSYS
+rseq	ENOSYS	ENOSYS is fine, but every new thread would trap: set GLIBC_TUNABLES=glibc.pthread.rseq=0 in the session env
+kexec_file_load	ENOSYS	ENOSYS
+io_uring_setup	ENOSYS	ENOSYS: callers fall back to epoll/threads
+io_uring_enter	ENOSYS	ENOSYS
+io_uring_register	ENOSYS	ENOSYS
+open_tree	ENOSYS	ENOSYS (new mount API)
+move_mount	ENOSYS	ENOSYS
+fsopen	ENOSYS	ENOSYS
+fsconfig	ENOSYS	ENOSYS
+fsmount	ENOSYS	ENOSYS
+fspick	ENOSYS	ENOSYS
+openat2	EMULATED	converted to openat; RESOLVE_IN_ROOT honored
+faccessat2	ENOSYS	ENOSYS: glibc falls back to faccessat (+ userspace AT_EACCESS); candidate for EMULATE if it shows up hot
+mount_setattr	ENOSYS	ENOSYS
+quotactl_fd	ENOSYS	ENOSYS
+landlock_create_ruleset	ENOSYS	ENOSYS: callers treat as unsupported
+landlock_add_rule	ENOSYS	ENOSYS
+landlock_restrict_self	ENOSYS	ENOSYS
+memfd_secret	ENOSYS	ENOSYS
+process_mrelease	ENOSYS	ENOSYS
+futex_waitv	ENOSYS	ENOSYS: only Wine/Proton-style users; they fall back
+set_mempolicy_home_node	ENOSYS	ENOSYS
+cachestat	ENOSYS	ENOSYS
+fchmodat2	ENOSYS	ENOSYS: glibc falls back (AT_SYMLINK_NOFOLLOW via O_PATH)
+map_shadow_stack	ENOSYS	ENOSYS
+futex_wake	ENOSYS	ENOSYS (futex2; glibc uses futex)
+futex_wait	ENOSYS	ENOSYS (futex2)
+futex_requeue	ENOSYS	ENOSYS (futex2)
+statmount	ENOSYS	ENOSYS
+listmount	ENOSYS	ENOSYS
+lsm_get_self_attr	ENOSYS	ENOSYS
+lsm_set_self_attr	ENOSYS	ENOSYS
+lsm_list_modules	ENOSYS	ENOSYS
+mseal	ENOSYS	ENOSYS: glibc does not require it
+setxattrat	ENOSYS	ENOSYS
+getxattrat	ENOSYS	ENOSYS
+listxattrat	ENOSYS	ENOSYS
+removexattrat	ENOSYS	ENOSYS
+open_tree_attr	ENOSYS	ENOSYS
+file_getattr	ENOSYS	ENOSYS
+file_setattr	ENOSYS	ENOSYS

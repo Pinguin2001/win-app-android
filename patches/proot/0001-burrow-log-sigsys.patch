@@ -1,0 +1,78 @@
+From 21ab364d5175e6808475a820c8d12268c0d75994 Mon Sep 17 00:00:00 2001
+From: burrow <burrow@localhost>
+Date: Tue, 15 Dec 2026 15:32:50 +0000
+Subject: [PATCH] burrow: log first occurrence of each SIGSYS-trapped syscall
+ (BURROW_SIGSYS_LOG)
+
+---
+ src/tracee/seccomp.c | 40 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 40 insertions(+)
+
+diff --git a/src/tracee/seccomp.c b/src/tracee/seccomp.c
+index ab9d4a1..3f46a19 100644
+--- a/src/tracee/seccomp.c
++++ b/src/tracee/seccomp.c
+@@ -5,6 +5,8 @@
+ #include <sys/vfs.h>   /* statfs64 */
+ #include <string.h>    /* memset   */
+ #include <linux/net.h> /* SYS_SENDMMSG */
++#include <stdio.h>     /* fprintf(3), */
++#include <stdlib.h>    /* getenv(3), */
+ #include <assert.h>    /* assert(3), */
+ #include <time.h>      /* time(2), */
+ 
+@@ -145,6 +147,43 @@ void fix_and_restart_enosys_syscall(Tracee* tracee)
+ 	handle_seccomp_event_common(tracee);
+ }
+ 
++/**
++ * Burrow: log the first occurrence of each (blocked syscall, executable)
++ * pair to stderr when BURROW_SIGSYS_LOG is set to anything but "" or "0".
++ * Used to build the SIGSYS policy table from real sessions (SPIKE-2).
++ */
++static void burrow_log_sigsys(const Tracee *tracee, Sysnum sysnum)
++{
++	static int enabled = -1;
++	static unsigned long seen[4096];
++	const char *exe = tracee->exe != NULL ? tracee->exe : "?";
++	unsigned long key = 5381;
++	size_t slot;
++	size_t i;
++
++	if (enabled < 0) {
++		const char *env = getenv("BURROW_SIGSYS_LOG");
++		enabled = (env != NULL && env[0] != '\0' && strcmp(env, "0") != 0);
++	}
++	if (!enabled)
++		return;
++
++	for (i = 0; exe[i] != '\0'; i++)
++		key = key * 33 + (unsigned char) exe[i];
++	key = key * 1031 + (unsigned long) sysnum + 1;
++
++	for (i = 0; i < 4096; i++) {
++		slot = (key + i) % 4096;
++		if (seen[slot] == key)
++			return;
++		if (seen[slot] == 0) {
++			seen[slot] = key;
++			break;
++		}
++	}
++	fprintf(stderr, "burrow-sigsys: %s in %s\n", stringify_sysnum(sysnum), exe);
++}
++
+ static int handle_seccomp_event_common(Tracee *tracee)
+ {
+ 	int ret;
+@@ -152,6 +191,7 @@ static int handle_seccomp_event_common(Tracee *tracee)
+ 	Sysnum sysnum = get_sysnum(tracee, CURRENT);
+ 
+ 	sysnum = get_sysnum(tracee, CURRENT);
++	burrow_log_sigsys(tracee, sysnum);
+ 
+ 	status = notify_extensions(tracee, SIGSYS_OCC, 0, 0);
+ 	if (status < 0) {
+-- 
+2.43.0
+
