@@ -2,7 +2,7 @@
 """Run a session command and report wall time and container CPU until it goes quiet.
 
 Ready = the first QUIET_S window after plasmashell was exec'd (marker file) in which the
-whole container used < QUIET_CPU of CPU time (cgroup v2 cpu.stat, so exited helpers count).
+whole container used < QUIET_CPU of CPU time (cgroup accounting, so exited helpers count).
 Prints one JSON line. Then kills the session and every process left in the guest root.
 """
 import argparse, json, os, signal, subprocess, sys, time
@@ -10,12 +10,17 @@ import argparse, json, os, signal, subprocess, sys, time
 QUIET_S, QUIET_CPU, TICK = 3.0, 0.09, 0.1   # 3 s with < 3 % of one CPU
 
 def cpu_usec():
-    with open("/sys/fs/cgroup/cpu.stat") as f:
-        for line in f:
-            k, v = line.split()
-            if k == "usage_usec":
-                return int(v)
-    raise RuntimeError("no usage_usec")
+    """Container CPU time: cgroup v2 cpu.stat, or cgroup v1 cpuacct.usage (ns)."""
+    try:
+        with open("/sys/fs/cgroup/cpu.stat") as f:
+            for line in f:
+                k, v = line.split()
+                if k == "usage_usec":
+                    return int(v)
+    except FileNotFoundError:
+        pass
+    with open("/sys/fs/cgroup/cpuacct/cpuacct.usage") as f:
+        return int(f.read()) // 1000
 
 def guest_pids(root):
     me = os.getpid()
