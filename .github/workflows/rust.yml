@@ -33,14 +33,13 @@ jobs:
       - name: Cross toolchains
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu
+          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
           cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
       - name: Guest target (aarch64-unknown-linux-gnu)
         run: cargo build --release --target aarch64-unknown-linux-gnu -p burrow-bench -p burrow-runtime
       - name: Android target (libburrow_host.so, 16 KB pages)
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
         run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
           cargo ndk -t arm64-v8a -P 35 -o "$RUNNER_TEMP/jniLibs" build --release -p burrow-android
           python3 -I ../ci/check-guest-elf-align.py --root "$RUNNER_TEMP/jniLibs" --min 0x4000

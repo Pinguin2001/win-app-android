@@ -24,7 +24,7 @@ jobs:
       - name: Toolchains
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu zstd
+          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross zstd gawk
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
           (cd rust && rustup show active-toolchain || rustup toolchain install)
           cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
@@ -38,9 +38,9 @@ jobs:
             ~/.gradle/wrapper
           key: android-${{ hashFiles('rust/Cargo.lock', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
       - name: Native artifacts (libburrow_host.so, libproot*.so, test rootfs)
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
-        run: native/build-app-natives.sh
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          native/build-app-natives.sh
       - name: Gradle
         working-directory: android
         run: ./gradlew --no-daemon lint testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
