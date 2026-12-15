@@ -29,8 +29,14 @@ Fill these in as each piece lands, and keep them accurate.
 cd rust && cargo fmt --check && cargo clippy --workspace -- -D warnings && cargo test --workspace
 # Rust (Android .so)
 cd rust && cargo ndk -t arm64-v8a -o ../android/native/src/main/jniLibs build --release -p burrow-android
-# Android
-cd android && ./gradlew lint testDebugUnitTest assembleDebug
+# All generated app artifacts (libburrow_host.so, libproot*.so, debug test rootfs); run before Gradle
+native/build-app-natives.sh
+# Android (connectedDebugAndroidTest needs a device: the M1 acceptance test ProotOnDeviceTest)
+cd android && ./gradlew lint testDebugUnitTest assembleDebug assembleDebugAndroidTest
+# Test rootfs (tiny, no qemu): arm64 for the APK, amd64 for the desktop simulation
+rootfs/build-test.sh [--arch arm64|amd64] [--out DIR]
+# M1 device path simulated on desktop (installer + ProotSpec + proot + Android seccomp filter)
+ci/proot-hello-sim.sh
 # Devhost integration test
 ci/devhost-plasma-test.sh
 # Rootfs

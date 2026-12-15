@@ -1,0 +1,135 @@
+package dev.burrow.runtime
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** What the runtime is doing. M1 has short jobs; the long-running session arrives in M3. */
+sealed interface JobState {
+    data object Idle : JobState
+    data class Running(val name: String) : JobState
+    data class Finished(val name: String, val ok: Boolean, val summary: String) : JobState
+}
+
+/**
+ * Process-wide runtime graph: logs, paths, proot, images, probes and the current job. Lives as
+ * long as the process; [SessionService] keeps the process in the foreground while a job runs.
+ */
+class BurrowRuntime private constructor(private val app: Context) {
+    val logs = LogBuffer(mirror = { Log.i("Burrow/${it.source}", it.text) })
+    val paths = RuntimePaths(File(app.applicationInfo.nativeLibraryDir), app.filesDir, app.cacheDir)
+    val proot = ProotRuntime(paths, logs)
+    val images = ImageInstaller(app, paths, logs)
+    val probes = ProbeSuite(proot)
+    private val appVersion = app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
+    val execProbe = ExecStrategyProbe(proot, paths.execStrategyCache, Build.FINGERPRINT, appVersion)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var current: Job? = null
+
+    private val _job = MutableStateFlow<JobState>(JobState.Idle)
+    val job: StateFlow<JobState> = _job.asStateFlow()
+    private val _image = MutableStateFlow<String?>(null)
+    val image: StateFlow<String?> = _image.asStateFlow()
+    private val _report = MutableStateFlow<CapabilityReport?>(null)
+    val report: StateFlow<CapabilityReport?> = _report.asStateFlow()
+    private val _probeRuns = MutableStateFlow<List<ProbeRun>>(emptyList())
+    val probeRuns: StateFlow<List<ProbeRun>> = _probeRuns.asStateFlow()
+
+    init {
+        logs.append(LogSource.HOST, "Burrow ${app.packageName} v$appVersion, native ${runCatching { dev.burrow.jni.BurrowNative.version() }.getOrElse { "unavailable: $it" }}")
+        scope.launch { refreshImage(); refreshReport() }
+    }
+
+    fun refreshImage() {
+        _image.value = runCatching { images.currentVersion() }.getOrNull()
+    }
+
+    fun refreshReport() {
+        scope.launch(Dispatchers.IO) {
+            val cached = _image.value?.let { execProbe.cached(it) }
+            _report.value = runCatching { CapabilityProbe(app, paths).run(cached) }
+                .onFailure { logs.append(LogSource.RUNTIME, "capability probe failed: $it") }
+                .getOrNull()
+        }
+    }
+
+    val busy get() = _job.value is JobState.Running
+
+    fun installBundledTestImage() = launchJob("install test image") {
+        val v = images.installBundledTestImage()
+        refreshImage()
+        true to "installed $v"
+    }
+
+    /** M1 hello: `uname -a; cat /etc/os-release` through proot, output in the Logs screen. */
+    fun runHello() = launchJob("hello") {
+        val strategy = selectStrategy()
+        val r = probes.hello(strategy)
+        r.pass to "exit ${r.exitCode} in ${r.millis} ms (strategy ${strategy.label})"
+    }
+
+    /** The M1 acceptance probes; results also go to `<external files>/m1-probes.json` for adb pull. */
+    fun runProbes() = launchJob("probes") {
+        val strategy = selectStrategy()
+        val runs = probes.runAll(strategy)
+        _probeRuns.value = runs
+        val json = ProbeSuite.toJson(runs)
+        app.getExternalFilesDir(null)?.let { File(it, "m1-probes.json").writeText(json) }
+        for (r in runs) logs.append(LogSource.RUNTIME, "probe ${r.name} [${r.strategy.label}, ${r.identity}]: ${if (r.pass) "PASS" else "FAIL"} (exit ${r.exitCode}, ${r.millis} ms)")
+        val failed = runs.filterNot { it.pass }
+        // Strategy A may legitimately fail on a device; the selected strategy must pass.
+        val required = failed.filterNot { it.name == "exec-probe" && it.strategy != strategy }
+        required.isEmpty() to "${runs.size - failed.size}/${runs.size} passed" +
+            if (failed.isNotEmpty()) "; failed: ${failed.joinToString { "${it.name}[${it.strategy.label}]" }}" else ""
+    }
+
+    fun stop() {
+        current?.cancel()
+    }
+
+    private suspend fun selectStrategy(): ExecStrategy {
+        val image = _image.value ?: error("no image installed")
+        val r = execProbe.strategy(image)
+        logs.append(LogSource.RUNTIME, "exec strategy ${r.strategy.label} (A ${if (r.directOk) "works" else "fails"})")
+        refreshReport()
+        return r.strategy
+    }
+
+    private fun launchJob(name: String, block: suspend () -> Pair<Boolean, String>): Boolean {
+        if (busy) return false
+        _job.value = JobState.Running(name)
+        current = scope.launch {
+            val state = try {
+                val (ok, summary) = block()
+                JobState.Finished(name, ok, summary)
+            } catch (e: CancellationException) {
+                JobState.Finished(name, false, "stopped")
+            } catch (e: Throwable) {
+                logs.append(LogSource.RUNTIME, "$name failed: $e")
+                JobState.Finished(name, false, e.message ?: e.toString())
+            }
+            logs.append(LogSource.RUNTIME, "$name: ${state.summary}")
+            _job.value = state
+        }
+        return true
+    }
+
+    companion object {
+        @Volatile private var instance: BurrowRuntime? = null
+        fun get(context: Context): BurrowRuntime =
+            instance ?: synchronized(this) { instance ?: BurrowRuntime(context.applicationContext).also { instance = it } }
+    }
+}
+
+val ExecStrategy.label get() = if (this == ExecStrategy.DIRECT) "A" else "B"

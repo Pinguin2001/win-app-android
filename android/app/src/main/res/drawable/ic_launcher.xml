@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder icon until the real one (M11): a burrow entrance over a terminal prompt. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF2E3440" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#FF88C0D0" android:pathData="M24,78 A30,30 0 0 1 84,78 Z" />
+    <path android:fillColor="#FF2E3440" android:pathData="M38,62 l10,8 -10,8 -3,-3.5 6,-4.5 -6,-4.5z M52,74 h18 v4 h-18z" />
+</vector>

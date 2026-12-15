@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Tiny arm64 test rootfs for the instrumented test and the M1 "hello" (SPEC §10.3):
+# glibc, bash, dash, busybox applets, and Burrow's guest test binaries in /opt/burrow-tests
+# (sigsys-probe, exec-probe, burrow-bench). M2 adds foot and weston-simple-shm.
+#
+# Built with mmdebstrap's "extract" variant from a pinned snapshot of Debian testing
+# (ADR-0003): packages are only unpacked, no maintainer script runs, so no qemu is needed.
+#
+# Usage: rootfs/build-test.sh [--arch arm64|amd64] [--snapshot YYYYMMDDTHHMMSSZ] [--out DIR]
+#        (amd64 is for the desktop simulation, ci/proot-hello-sim.sh)
+# Needs: mmdebstrap, zstd, aarch64-linux-gnu-gcc, cargo (+ aarch64-unknown-linux-gnu target),
+#        python3, and a current Debian archive keyring (rootfs/keyring.sh).
+# Output: DIR/test-rootfs-<arch>.tar.zst (+ .sha256), default DIR=out.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+snapshot="$(cat "$root/rootfs/SNAPSHOT")"
+out="$root/out"
+arch=arm64
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --arch) arch="$2"; shift 2 ;;
+    --snapshot) snapshot="$2"; shift 2 ;;
+    --out) out="$2"; shift 2 ;;
+    *) echo "usage: $0 [--arch arm64|amd64] [--snapshot TIMESTAMP] [--out DIR]" >&2; exit 2 ;;
+  esac
+done
+mkdir -p "$out"
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+mirror="https://snapshot.debian.org/archive/debian/$snapshot"
+# Reproducible: every timestamp comes from the snapshot.
+export SOURCE_DATE_EPOCH="$(date -u -d "$(echo "$snapshot" | sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6/')" +%s)"
+
+# Guest test binaries (glibc, built for the target architecture).
+case "$arch" in
+  arm64) cc=aarch64-linux-gnu-gcc; rust_target=aarch64-unknown-linux-gnu; policy_arch=arm64 ;;
+  amd64) cc=cc; rust_target=x86_64-unknown-linux-gnu; policy_arch=x86_64 ;;
+  *) echo "unsupported arch $arch" >&2; exit 2 ;;
+esac
+gen="$work/gen"; mkdir -p "$gen"
+python3 "$root/ci/gen-sigsys-policy.py" emit-c --arch "$policy_arch" --api all > "$gen/blocked.h"
+$cc -O2 -Wall -I"$gen" -o "$gen/sigsys-probe" "$root/tests/sigsys/sigsys-probe.c"
+$cc -O2 -Wall -o "$gen/exec-probe" "$root/tests/exec/exec-probe.c" -ldl
+(cd "$root/rust" && cargo build -q --release -p burrow-bench --target "$rust_target")
+cp "$root/rust/target/$rust_target/release/burrow-bench" "$gen/"
+
+rfs="$work/rootfs"
+mmdebstrap --quiet --variant=extract --architectures="$arch" \
+  --include=base-files,libc6,libgcc-s1,bash,dash,busybox \
+  --keyring="$("$root/rootfs/keyring.sh")" \
+  --aptopt='Acquire::Check-Valid-Until "false"' \
+  testing "$rfs" "$mirror"
+
+# busybox applets the probes and the M1 hello use (no maintainer script ran to install them).
+# /usr/bin/env is required: proot runs every guest command through `env -i`.
+for applet in cat chmod cp date echo env false grep head id kill ln ls mkdir mv ps pwd \
+              readlink rm sed sleep sort stat tail touch tr true uname wc which xargs; do
+  [ -e "$rfs/usr/bin/$applet" ] || ln -s busybox "$rfs/usr/bin/$applet"
+done
+[ -e "$rfs/usr/bin/sh" ] || ln -s dash "$rfs/usr/bin/sh"
+mkdir -p "$rfs/opt/burrow-tests" "$rfs/root" "$rfs/home/user" "$rfs/tmp" "$rfs/run"
+install -m 0555 "$gen/sigsys-probe" "$gen/exec-probe" "$gen/burrow-bench" "$rfs/opt/burrow-tests/"
+printf 'root:x:0:0:root:/root:/bin/bash\nuser:x:1000:1000:Burrow user:/home/user:/bin/bash\n' > "$rfs/etc/passwd"
+printf 'root:x:0:\nuser:x:1000:\n' > "$rfs/etc/group"
+echo "burrow-test" > "$rfs/etc/hostname"
+# Drop what a test rootfs never needs.
+rm -rf "$rfs/usr/share/doc" "$rfs/usr/share/man" "$rfs/usr/share/info" "$rfs/usr/share/locale" \
+       "$rfs/var/cache/apt" "$rfs/var/lib/apt/lists"
+
+name="test-rootfs-$arch.tar.zst"
+tar --sort=name --numeric-owner --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \
+    --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime \
+    -C "$rfs" -cf - . | zstd -q -19 --long=27 -T0 -o "$out/$name" -f
+(cd "$out" && sha256sum "$name" > "$name.sha256")
+echo "$out/$name: $(du -h "$out/$name" | cut -f1) compressed, $(du -sh "$rfs" | cut -f1) unpacked (snapshot $snapshot)"

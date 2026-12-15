@@ -1,0 +1,68 @@
+package dev.burrow.runtime
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** One probe run inside the guest. */
+@Serializable
+data class ProbeRun(
+    val name: String,
+    val strategy: ExecStrategy,
+    val identity: String,
+    val exitCode: Int,
+    val millis: Long,
+    val pass: Boolean,
+    val output: String,
+)
+
+/**
+ * The M1 acceptance runs (SPEC §11 M1, §10.3): `uname`, `exec-probe` with both strategies,
+ * `sigsys-probe` as root and as the session user, and a short `burrow-bench`. Needs an image
+ * that contains `/opt/burrow-tests` (the test image). Used by the app's *Run probes* action
+ * and by the instrumented test.
+ */
+class ProbeSuite(private val runtime: ProotRuntime) {
+
+    suspend fun hello(strategy: ExecStrategy): ProbeRun =
+        run("hello", HELLO, strategy) { it.ok && it.output.contains("Linux") }
+
+    suspend fun runAll(selected: ExecStrategy): List<ProbeRun> = buildList {
+        add(hello(selected))
+        for (s in ExecStrategy.entries) {
+            add(run("exec-probe", listOf("$TESTS/exec-probe"), s) { it.ok })
+        }
+        // 0 = every blocked syscall handled and the signal checks passed (SPIKE-2).
+        add(run("sigsys-probe", listOf("$TESTS/sigsys-probe"), selected, sigsysLog = true) { it.ok && SIGSYS_DEATH !in it.output })
+        add(run("sigsys-probe", listOf("$TESTS/sigsys-probe"), selected, Identity.User(), sigsysLog = true) { it.ok && SIGSYS_DEATH !in it.output })
+        add(run("burrow-bench", listOf("$TESTS/burrow-bench", "--iterations", "5000"), selected) { it.ok })
+    }
+
+    private suspend fun run(
+        name: String,
+        command: List<String>,
+        strategy: ExecStrategy,
+        identity: Identity = Identity.FakeRoot,
+        sigsysLog: Boolean = false,
+        pass: (ExecResult) -> Boolean,
+    ): ProbeRun {
+        val r = runtime.exec(command, strategy, identity, sigsysLog = sigsysLog)
+        return ProbeRun(
+            name = name,
+            strategy = strategy,
+            identity = if (identity is Identity.User) "user" else "root",
+            exitCode = r.exitCode,
+            millis = r.millis,
+            pass = pass(r),
+            output = r.output.takeLast(20_000),
+        )
+    }
+
+    companion object {
+        const val TESTS = "/opt/burrow-tests"
+        const val SIGSYS_DEATH = "KILLED BY SIGSYS"
+        val HELLO = listOf("/bin/bash", "-lc", "uname -a; cat /etc/os-release")
+
+        private val JSON = Json { prettyPrint = true; encodeDefaults = true }
+        fun toJson(runs: List<ProbeRun>): String = JSON.encodeToString(kotlinx.serialization.builtins.ListSerializer(ProbeRun.serializer()), runs)
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "proot": "/data/app/lib/arm64/libproot.so",
+  "loader": "/data/app/lib/arm64/libproot-loader.so",
+  "prootTmp": "/data/user/0/dev.burrow.desktop/cache/proot-tmp",
+  "rootfs": "/data/user/0/dev.burrow.desktop/files/images/test-1/rootfs",
+  "home": "/data/user/0/dev.burrow.desktop/files/home",
+  "runDir": "/data/user/0/dev.burrow.desktop/files/run",
+  "tmpDir": "/data/user/0/dev.burrow.desktop/files/tmp",
+  "fakeProc": null,
+  "androidStorage": null,
+  "identity": {"User": {"uid": 1000, "gid": 1000}},
+  "execStrategy": "Memfd",
+  "sigsysLog": true,
+  "workdir": "",
+  "env": {"LANG": "de_DE.UTF-8"},
+  "command": ["/bin/bash", "-lc", "uname -a"]
+}

@@ -307,6 +307,19 @@ mod tests {
         assert_eq!(s.build(), Err(SpecError::NotAbsolute("home")));
     }
 
+    /// Contract with the Kotlin side: `ProotSpec.toJson()` produces exactly this file
+    /// (android/runtime ProotSpecJsonTest checks the other direction).
+    #[test]
+    fn parses_the_kotlin_contract_fixture() {
+        let s: ProotSpec = serde_json::from_str(include_str!("../testdata/proot-spec.json")).unwrap();
+        assert_eq!(s.identity, Identity::User { uid: 1000, gid: 1000 });
+        assert_eq!(s.exec_strategy, ExecStrategy::Memfd);
+        assert!(s.sigsys_log);
+        assert_eq!(s.env["LANG"], "de_DE.UTF-8");
+        let c = s.build().unwrap();
+        assert!(c.argv.contains(&"--change-id=1000:1000".to_owned()));
+    }
+
     #[test]
     fn json_round_trip_uses_camel_case() {
         let mut s = spec();
