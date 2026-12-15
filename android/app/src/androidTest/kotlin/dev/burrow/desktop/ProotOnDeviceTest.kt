@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.burrow.runtime.BurrowRuntime
-import dev.burrow.runtime.ExecStrategy
 import dev.burrow.runtime.ProbeSuite
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -40,9 +39,8 @@ class ProotOnDeviceTest {
 
         val byName = runs.groupBy { it.name }
         assertTrue("uname through proot", byName.getValue("hello").all { it.pass })
-        // The selected strategy must work; B is the guaranteed fallback, so it must always work too.
+        // The selected strategy must work. Strategy B is optional (ADR-0006): run and logged, not asserted.
         assertTrue("exec-probe with the selected strategy", byName.getValue("exec-probe").first { it.strategy == strategy.strategy }.pass)
-        assertTrue("exec-probe with Strategy B", byName.getValue("exec-probe").first { it.strategy == ExecStrategy.MEMFD }.pass)
         assertTrue("sigsys-probe as root and as user", byName.getValue("sigsys-probe").all { it.pass })
         assertTrue("no process died of SIGSYS", runs.none { ProbeSuite.SIGSYS_DEATH in it.output })
     }

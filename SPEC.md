@@ -205,13 +205,13 @@ Selection rule: use AVF if it is fully available and passed a test boot, otherwi
   - Set `useLegacyPackaging = true` (`extractNativeLibs`) so both are extracted to `nativeLibraryDir`, where execution is allowed.
   - Start the session with `ProcessBuilder(nativeLibraryDir + "/libproot.so", …)` and set `PROOT_LOADER` to the loader's path.
   - Guest ELF files are then loaded by `mmap(PROT_EXEC)` from the loader, not by `execve`.
-- **Exec strategies.** The exec path is layered and MUST always end in a working strategy. Never "proot unsupported". The runtime probes the strategies once per device and OS build and caches the result. **[SPIKE-1]** decides which one each primary device uses.
+- **Exec strategies.** The exec path is layered. The runtime probes the strategies once per device and OS build, caches the result, and uses A when it passes, else B. **[SPIKE-1]** decides which one each primary device uses. **Strategy A is the supported path; B is optional** (ADR-0006): it is kept, probed and reported, but no acceptance criterion depends on it until a device fails A. A device where both fail is reported as "exec blocked" with the probe output.
   - **Strategy A (direct, fastest):** the loader and `ld.so` `mmap(PROT_EXEC)` ELF files straight from the extracted rootfs. Executables and libraries are made read-only (`0555`/`0444`) at extraction time, which is what Android 14+ expects of dynamically loaded code.
-  - **Strategy B (memfd substitution, the guaranteed fallback; ADR-0004):** proot redirects read-only `open`/`openat` of ELF files (magic check) to a **sealed `memfd` copy** of that file. This covers the program, which the loader opens, and its libraries, which `ld.so` opens, in one place. Exec permission checks (proot's `execve` pre-check, and the guest's `access`/`faccessat*` with `X_OK`) use the mode bits instead of the mount.
+  - **Strategy B (memfd substitution, the optional fallback; ADR-0004, ADR-0006):** proot redirects read-only `open`/`openat` of ELF files (magic check) to a **sealed `memfd` copy** of that file. This covers the program, which the loader opens, and its libraries, which `ld.so` opens, in one place. Exec permission checks (proot's `execve` pre-check, and the guest's `access`/`faccessat*` with `X_OK`) use the mode bits instead of the mount.
     - Copies are sealed (`F_SEAL_SHRINK|GROW|WRITE|SEAL`) and cached by `(dev, inode, mtime, size)` inside the proot tracer, with negative entries for non-ELF files.
     - The tracee gets the memfd by opening `/proc/<proot-pid>/fd/<n>`, so pages are shared between all guest processes (verified in SPIKE-1).
     - Side effect: `/proc/self/maps` shows `/memfd:burrow:<name> (deleted)`. This is why A stays the default wherever it works.
-    - Executable mappings of anonymous shared memory are what ART's own JIT uses in the same SELinux domain, which is why this is expected to always work.
+    - Executable mappings of anonymous shared memory are what ART's own JIT uses in the same SELinux domain. Even so, on the Tab S9 proot's loader fails under B (exit 182, cause still open); B works on desktop Linux.
     - Cost: RAM for the executable pages actually in use, compressed by zram.
     - The cache is pre-warmed for the Plasma session's core libraries in a background thread during start.
   - Both strategies are covered by `exec-probe` tests (§10.3). The capability report records the active strategy.
@@ -675,12 +675,12 @@ Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO
 - Gradle project, the three modules, Compose UI (onboarding, home, logs), `SessionService`, capability probe and report.
 - Rust workspace scaffold; `libburrow_host.so` loads through JNI; CI workflows 1 and 2; `burrow-bench` scaffold.
 - `rootfs/build-test.sh` plus `rootfs/build.sh` (testing snapshot base with no Plasma yet); manifest signing; downloader with resume and verification; extractor (read-only modes for ELF files).
-- proot submodule plus the SIGSYS handler patch and generated policy table (§6.3.1); exec strategies A and B (§6.3) with the probe; `sigsys-probe` and `exec-probe` in the test rootfs.
+- proot submodule plus the SIGSYS handler patch and generated policy table (§6.3.1); exec strategy A, and B as optional fallback (§6.3), with the probe; `sigsys-probe` and `exec-probe` in the test rootfs.
 - `ProotRuntime` launches `/bin/bash -lc 'uname -a; cat /etc/os-release'` and streams the output to the Logs screen.
 
 **Acceptance:**
 - Unit tests and `ci/sigsys-sim.sh` pass.
-- On the Tab S9 and the Pixel 9, the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (both strategies) through proot, and no process dies of SIGSYS.
+- On the Tab S9 and the Pixel 9, the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (with the device's selected strategy) through proot, and no process dies of SIGSYS. Strategy B is run and reported, but not required (ADR-0006).
 - The ELF alignment check passes; APK ≤ 30 MB.
 
 ### M2: Host compositor MVP

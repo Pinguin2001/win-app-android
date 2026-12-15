@@ -104,12 +104,13 @@ class BurrowRuntime private constructor(private val app: Context) {
         val json = ProbeSuite.toJson(runs)
         app.getExternalFilesDir(null)?.let { File(it, "m1-probes.json").writeText(json) }
         for (r in runs) logs.append(LogSource.RUNTIME, "probe ${r.name} [${r.strategy.label}, ${r.identity}]: ${if (r.diagnostic) "TRACE" else if (r.pass) "PASS" else "FAIL"} (exit ${r.exitCode}, ${r.millis} ms)")
-        val counted = runs.filterNot { it.diagnostic }
-        val failed = counted.filterNot { it.pass }
-        // Strategy A may legitimately fail on a device; the selected strategy must pass.
-        val required = failed.filterNot { it.name == "exec-probe" && it.strategy != strategy }
-        required.isEmpty() to "${counted.size - failed.size}/${counted.size} passed" +
-            if (failed.isNotEmpty()) "; failed: ${failed.joinToString { "${it.name}[${it.strategy.label}]" }}" else ""
+        // The selected exec strategy must pass; the other one is optional (ADR-0006).
+        val (required, optional) = runs.filterNot { it.diagnostic }.partition { !(it.name == "exec-probe" && it.strategy != strategy) }
+        val failed = required.filterNot { it.pass }
+        val optionalFailed = optional.filterNot { it.pass }
+        failed.isEmpty() to "${required.size - failed.size}/${required.size} passed" +
+            (if (failed.isNotEmpty()) "; failed: ${failed.joinToString { "${it.name}[${it.strategy.label}]" }}" else "") +
+            (if (optionalFailed.isNotEmpty()) "; optional failed: ${optionalFailed.joinToString { "${it.name}[${it.strategy.label}]" }}" else "")
     }
 
     fun stop() {

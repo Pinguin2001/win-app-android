@@ -1,6 +1,6 @@
 # SPIKE-1: proot exec strategy (A direct / B memfd)
 
-**Status:** GO. **Tab S9 (M1 run 1, [evidence](evidence/m1/tab-s9-run1.txt)): Strategy A works** (dynamic link, `dlopen`, fork+exec, executable mapping of a rootfs file; `hello` in 32 ms). **Strategy B fails there:** proot's loader exits 182 (`FATAL`) after 12 ms with no output. Cause not known yet; the next probe run adds a proot trace of the failing strategy. Pixel 9 pending.
+**Status:** GO. **Tab S9 (M1 run 1, [evidence](evidence/m1/tab-s9-run1.txt)): Strategy A works** (dynamic link, `dlopen`, fork+exec, executable mapping of a rootfs file; `hello` in 32 ms). **Strategy B fails there:** proot's loader exits 182 (`FATAL`) after 12–21 ms with no output (runs 1 and 2); cause not known. **B is optional since [ADR-0006](../adr/0006-strategy-b-optional.md):** A is the supported path, B is reopened if a device fails A. Pixel 9 pending.
 
 ## Question
 At `targetSdk` 37, which exec strategy from SPEC §6.3 lets guest ELF files run on the **Galaxy Tab S9** and the **Pixel 9**?
@@ -47,6 +47,6 @@ The Android build of proot and the loader (NDK r30, 16 KB aligned) and the probe
 - **SPEC change:** B intercepts `open` of ELF files rather than `mmap`/`mprotect` with `PROT_EXEC`. It is simpler, catches the loader's and `ld.so`'s mappings in one place, and needs no fd substitution at `mmap` time. Recorded in [ADR-0004](../adr/0004-proot-sigsys-and-exec-implementation.md).
 
 ## Decision
-- Strategy B was meant as the guaranteed path. It works in simulation but **not on the Tab S9**, so it is no guarantee until the loader failure is understood (candidates: opening `/proc/<proot>/fd/<n>` from the tracee, or an SELinux denial on executable memfd mappings; the trace and `avc` lines will tell).
+- Strategy B was meant as the guaranteed path. It works in simulation but **not on the Tab S9**. Per ADR-0006 it is now optional and kept as a fallback to diagnose when a device needs it (candidates: opening `/proc/<proot>/fd/<n>` from the tracee, or an SELinux denial on executable memfd mappings; the `exec-probe-trace` output and `avc` lines will tell).
 - Active strategy: **A on the Tab S9**; Pixel 9 pending.
 - M1 implements both, plus the per-device, per-build probe and cache.
