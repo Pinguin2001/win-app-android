@@ -1,0 +1,13 @@
+[package]
+name = "burrow-bench"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "1.0.157"
+
+[lints]
+workspace = true

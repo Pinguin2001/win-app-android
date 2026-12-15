@@ -1,0 +1,21 @@
+[package]
+name = "burrow-android"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+# Loaded by the app as System.loadLibrary("burrow_host").
+name = "burrow_host"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+burrow-runtime = { version = "0.1.0", path = "../burrow-runtime" }
+jni = "0.22.5"
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "version": "2026.12.15-test",
+  "minAppVersion": 1,
+  "debianSnapshot": "20261215T000000Z",
+  "artifacts": [
+    {
+      "name": "rootfs-2026.12.15-test-arm64.tar.zst",
+      "kind": "rootfs",
+      "size": 5,
+      "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    }
+  ]
+}
