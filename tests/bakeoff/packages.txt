@@ -1,0 +1,22 @@
+# Same desktop set in each distro's package names (x86_64 bake-off; see README.md).
+# role              debian                       alpine                 arch
+kwin                kwin-wayland                 kwin                   kwin
+workspace           plasma-workspace             plasma-workspace       plasma-workspace
+desktop             plasma-desktop               plasma-desktop         plasma-desktop
+terminal            konsole                      konsole                konsole
+files               dolphin                      dolphin                dolphin
+editor              kate                         kate                   kate
+settings            systemsettings               systemsettings         systemsettings
+theme               breeze                       breeze                 breeze
+xwayland            xwayland                     xwayland               xorg-xwayland
+audio               pipewire                     pipewire               pipewire
+audio-pulse         pipewire-pulse               pipewire-pulse         pipewire-pulse
+audio-session       wireplumber                  wireplumber            wireplumber
+dbus                dbus                         dbus                   dbus
+dbus-session        dbus-user-session            dbus                   dbus
+fonts               fonts-noto-core              font-noto              noto-fonts
+kscreen             libkscreen-bin               libkscreen             libkscreen
+qt-wayland          qt6-wayland                  qt6-qtwayland          qt6-wayland
+gl                  libgl1-mesa-dri              mesa-dri-gallium       mesa
+egl                 libegl1                      mesa-egl               mesa
+vulkan              mesa-vulkan-drivers          mesa-vulkan-swrast     vulkan-swrast

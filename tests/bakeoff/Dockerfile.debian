@@ -1,0 +1,8 @@
+# Debian testing ("forky"), built from the cached trixie image (no Docker Hub pull).
+FROM debian:trixie
+COPY packages.txt extra-ca.crt /tmp/
+RUN sed -i 's/trixie/forky/g' /etc/apt/sources.list.d/debian.sources \
+ && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get -y -qq full-upgrade \
+ && DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --no-install-recommends \
+      $(awk '!/^#/ && NF==4 {print $2}' /tmp/packages.txt | sort -u) \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/packages.txt /tmp/extra-ca.crt

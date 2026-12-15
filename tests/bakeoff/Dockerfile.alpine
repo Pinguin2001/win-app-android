@@ -1,0 +1,8 @@
+# Alpine stable, from the official minirootfs imported as burrow-bake-base-alpine.
+# extra-ca.crt: an optional CA for a TLS-intercepting build proxy (empty otherwise); used only here.
+FROM burrow-bake-base-alpine
+COPY packages.txt extra-ca.crt /tmp/
+RUN ca=; [ -s /tmp/extra-ca.crt ] && ca=/tmp/extra-ca.crt; \
+    SSL_CERT_FILE=${ca:-/etc/ssl/certs/ca-certificates.crt} \
+      apk add --no-cache $(awk '!/^#/ && NF==4 {print $3}' /tmp/packages.txt | sort -u) \
+ && rm /tmp/packages.txt /tmp/extra-ca.crt

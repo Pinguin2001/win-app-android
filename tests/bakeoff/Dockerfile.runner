@@ -1,0 +1,14 @@
+# The "Android side": host compositor stand-in (sway, headless), proot, measuring tools.
+# Each guest rootfs is copied in under /rfs/<distro>, as the app would extract it.
+FROM burrow-bake-debian AS debian
+FROM burrow-bake-alpine AS alpine
+FROM burrow-bake-arch AS arch
+FROM debian:trixie
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --no-install-recommends \
+      sway wayland-utils grim strace python3 libtalloc2 procps util-linux \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+COPY --from=debian / /rfs/debian/
+COPY --from=alpine / /rfs/alpine/
+COPY --from=arch / /rfs/arch/
+COPY proot /opt/proot
+COPY session.sh measure.py scale.sh /opt/bake/

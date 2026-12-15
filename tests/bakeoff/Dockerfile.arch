@@ -1,0 +1,13 @@
+# Arch Linux, from the official bootstrap tarball imported as burrow-bake-base-arch.
+# The bake-off runs on x86_64: Arch Linux ARM ships the same Plasma version (checked
+# against its aarch64 mirror), but its packages and mirrors are a separate project.
+# extra-ca.crt: an optional CA for a TLS-intercepting build proxy (empty otherwise); removed after use.
+FROM burrow-bake-base-arch
+COPY packages.txt extra-ca.crt /tmp/
+RUN echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' > /etc/pacman.d/mirrorlist \
+ && sed -i 's/^CheckSpace/#CheckSpace/; s/^#\?DisableSandbox.*//; /^\[options\]/a DisableSandbox' /etc/pacman.conf \
+ && if [ -s /tmp/extra-ca.crt ]; then cp /tmp/extra-ca.crt /etc/ca-certificates/trust-source/anchors/burrow-build.crt && update-ca-trust; fi \
+ && pacman-key --init && pacman-key --populate archlinux \
+ && pacman -Syu --noconfirm --needed $(awk '!/^#/ && NF==4 {print $4}' /tmp/packages.txt | sort -u) \
+ && pacman -Scc --noconfirm \
+ && rm -f /etc/ca-certificates/trust-source/anchors/burrow-build.crt /tmp/packages.txt /tmp/extra-ca.crt && update-ca-trust
