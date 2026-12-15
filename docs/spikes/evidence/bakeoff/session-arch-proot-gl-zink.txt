@@ -1,0 +1,16 @@
+# arch proot plasma-gl-zink, kwin present, host wayland-1
+{"label": "warmup", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 7.73, "cpu_s": 6.91}
+{"label": "run1", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 3.21, "cpu_s": 4.04}
+{"label": "run2", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 3.52, "cpu_s": 4.04}
+{"label": "run3", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 6.23, "cpu_s": 4.71}
+{"label": "run4", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 6.03, "cpu_s": 4.66}
+{"label": "run5", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 7.33, "cpu_s": 4.37}
+## plasma.log tail
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+## kwin.log (compositing)
+kwin_wayland_backend: xdg_toplevel_icon_manager_v1 isn't supported by the host compositor
+kwin_wayland_backend: Rendering on the surfaceless device "zink Vulkan 1.4" with shm readback

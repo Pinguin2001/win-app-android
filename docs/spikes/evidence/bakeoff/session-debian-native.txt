@@ -1,53 +1,10 @@
-# debian native, kwin present, host wayland-1
-dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
-dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.1' (uid=0 pid=32 comm="plasmashell")
-dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.4' (uid=0 pid=52 comm="/usr/lib/x86_64-linux-gnu/libexec/kf6/kioworker /u")
-dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Successfully activated service 'org.kde.kded6'
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-System timezone has been changed, new timezone is "Etc/UTC"
-Could not load a session backend. Session management operations such as shutdown will not be operational. This is a setup issue.
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-dbus-daemon[31]: [session uid=0 pid=31 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.1' (uid=0 pid=32 comm="plasmashell")
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-{"label": "warmup", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.72, "cpu_s": 3.44}
-dbus-daemon[113]: [session uid=0 pid=113 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
-dbus-daemon[113]: [session uid=0 pid=113 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.2' (uid=0 pid=114 comm="plasmashell")
-dbus-daemon[113]: [session uid=0 pid=113 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-dbus-daemon[113]: [session uid=0 pid=113 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.2' (uid=0 pid=114 comm="plasmashell")
-dbus-daemon[113]: [session uid=0 pid=113 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.6' (uid=0 pid=149 comm="/usr/lib/x86_64-linux-gnu/libexec/kf6/kioworker /u")
-dbus-daemon[113]: [session uid=0 pid=113 pidfd=5] Successfully activated service 'org.kde.kded6'
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-Could not load a session backend. Session management operations such as shutdown will not be operational. This is a setup issue.
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-{"label": "run1", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 2.01, "cpu_s": 1.94}
-dbus-daemon[161]: [session uid=0 pid=161 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
-dbus-daemon[161]: [session uid=0 pid=161 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.2' (uid=0 pid=162 comm="plasmashell")
-dbus-daemon[161]: [session uid=0 pid=161 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-dbus-daemon[161]: [session uid=0 pid=161 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.2' (uid=0 pid=162 comm="plasmashell")
-dbus-daemon[161]: [session uid=0 pid=161 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.6' (uid=0 pid=197 comm="/usr/lib/x86_64-linux-gnu/libexec/kf6/kioworker /u")
-dbus-daemon[161]: [session uid=0 pid=161 pidfd=5] Successfully activated service 'org.kde.kded6'
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-Could not load a session backend. Session management operations such as shutdown will not be operational. This is a setup issue.
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-{"label": "run2", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.42, "cpu_s": 2.28}
-dbus-daemon[209]: [session uid=0 pid=209 pidfd=5] org.freedesktop.DBus.Error.AccessDenied: Failed to set fd limit to 65536: Operation not permitted
-dbus-daemon[209]: [session uid=0 pid=209 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.2' (uid=0 pid=210 comm="plasmashell")
-dbus-daemon[209]: [session uid=0 pid=209 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-dbus-daemon[209]: [session uid=0 pid=209 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.2' (uid=0 pid=210 comm="plasmashell")
-dbus-daemon[209]: [session uid=0 pid=209 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.6' (uid=0 pid=245 comm="/usr/lib/x86_64-linux-gnu/libexec/kf6/kioworker /u")
-dbus-daemon[209]: [session uid=0 pid=209 pidfd=5] Successfully activated service 'org.kde.kded6'
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-Could not load a session backend. Session management operations such as shutdown will not be operational. This is a setup issue.
-kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
-qt.qpa.services: Failed to register with host portal QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.freedesktop.portal.Desktop was not provided by any .service files")
-{"label": "run3", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 5.42, "cpu_s": 2.29}
+# debian native plasma, kwin present, host wayland-1
+{"label": "warmup", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 3.01, "cpu_s": 3.09}
+{"label": "run1", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 2.61, "cpu_s": 2.1}
+{"label": "run2", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 5.02, "cpu_s": 2.31}
+{"label": "run3", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 2.61, "cpu_s": 2.06}
+{"label": "run4", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.42, "cpu_s": 2.3}
+{"label": "run5", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 4.63, "cpu_s": 2.23}
 ## plasma.log tail
 kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
 kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"

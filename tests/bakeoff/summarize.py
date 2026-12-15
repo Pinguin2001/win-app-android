@@ -72,7 +72,7 @@ def workload(title, prefix, sysfile, needs_qpainter):
                 r = runs(d, mode, prefix); xs = [j[key] for j in r if key in j]
                 tag = "" if len(xs) == len(r) and r else f" ({len(xs)}/{len(r)} ok)"
                 vals.append(f(med(xs)) + tag)
-            print(f"| {mode}: {label} (median of 3) | " + " | ".join(vals) + " |")
+            print(f"| {mode}: {label} (median) | " + " | ".join(vals) + " |")
     ov = []
     for d in D:
         n = med([j["cpu_s"] for j in runs(d, "native", prefix) if "cpu_s" in j])
@@ -105,7 +105,7 @@ if any((res / c[1].format(m="native")).exists() for c in cols[1:]):
             for c in cols:
                 r = runs_f(c[1].format(m=m)); xs = [j[key] for j in r if key in j]
                 vals.append(f(med(xs)) + ("" if r and len(xs) == len(r) else f" ({len(xs)}/{len(r)} ok)"))
-            print(f"| {m}: {label} (median of 3) | " + " | ".join(vals) + " |")
+            print(f"| {m}: {label} (median) | " + " | ".join(vals) + " |")
     def scale_f(name):
         p = res / name
         if not p.exists(): return "—"
@@ -123,5 +123,5 @@ if any((res / c[1].format(m="native")).exists() for c in cols[1:]):
         xs = [json.loads(l)[key] for l in p.read_text().splitlines() if l.startswith("{")]
         return f"{med(xs):.0f} %" if xs else "—"
     sfiles = ["steady-debian.txt", "steady-arch-gl-llvmpipe.txt", "steady-arch-gl-zink.txt"]
-    print("| steady scrolling Konsole: KWin CPU (% of a core, median of 3) | " + " | ".join(steady_f(n, "kwin_cpu_pct") for n in sfiles) + " |")
+    print("| steady scrolling Konsole: KWin CPU (% of a core, median) | " + " | ".join(steady_f(n, "kwin_cpu_pct") for n in sfiles) + " |")
     print("| &nbsp;&nbsp;host (sway, pixman) CPU | " + " | ".join(steady_f(n, "host_cpu_pct") for n in sfiles) + " |")

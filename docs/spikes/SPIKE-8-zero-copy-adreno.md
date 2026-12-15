@@ -18,13 +18,18 @@ KWin 6.8 removed QPainter compositing. Its nested Wayland backend only offers Op
 |---|---|---|---|
 | Starts and composites | yes | **yes** (device logged: `llvmpipe`) | **yes** (device logged: `zink Vulkan 1.4`) |
 | Fractional scale 1.5 / 1.75, rotation, freeform | ok | **ok** | **ok** |
-| Plasma start, native: wall / CPU (median) | see summary | see summary | see summary |
-| Plasma start, proot: wall / CPU (median) | see summary | see summary | see summary |
-| Steady scrolling Konsole: KWin CPU (median) | see summary | see summary | see summary |
+| Plasma start, native: CPU (median of 5) | 2.23 s | **2.01 s** | 2.25 s |
+| Plasma start, proot: CPU (median) | 4.22 s | 4.32 s (2 of 5 runs hit the proot busy loop, finding 3) | 4.37 s |
+| Steady scrolling Konsole: KWin CPU (median of 3) | **3 %** of a core | 18 % (32 % before the repaint fix) | 20 % |
+
+- CPU is the reliable metric here. Wall time to "quiet" is bimodal (1.4 s or about 4 s, depending on when Plasma's background work settles); see the raw lines.
+- Startup costs the same in all three. Steady compositing on a CPU renderer costs about 6× QPainter's CPU. Per frame, the damaged area is uploaded, shaded and read back, where QPainter made one blit.
+  - On the Tab S9, Zink runs on Turnip: the shading is on the GPU, and the readback remains on the CPU until Stage B.
+  - On the Pixel 9 under proot (llvmpipe until M9), this is the cost to beat. Next lever: overlay layers (client shm buffers on host subsurfaces, composited by the hardware composer).
 
 Screenshots:
-- Konsole with Breeze decorations and shadows, composited by GL and read back (`shot-arch-native-plasma-gl-*.png`);
-- the full Plasma 6.8.4 desktop.
+- Konsole with Breeze decorations and shadows, composited by Zink and read back ([`konsole-kwin68-gl-zink.png`](evidence/bakeoff/konsole-kwin68-gl-zink.png));
+- the full Plasma 6.8.4 desktop on llvmpipe ([`shot-arch-native-plasma-gl-llvmpipe.png`](evidence/bakeoff/shot-arch-native-plasma-gl-llvmpipe.png)).
 
 **Findings while testing:**
 1. **Stale QLockFiles hang plasmashell after a kill.** KUserFeedback's `~/.local/state/UserFeedback.org.kde.plasmashell.lock` survives a SIGKILL. When the next session reuses the recorded PID, QLockFile waits forever and plasmashell never maps a surface.

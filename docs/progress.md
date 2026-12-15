@@ -14,7 +14,7 @@ Device runs for every ⧗ item: [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md
 | SPIKE-5 16 KB page size | ☑ (runtime ⧗) | [SPIKE-5](spikes/SPIKE-5-16k-pages.md) | GO: 3054 guest ELF files, 0 below 0x4000 ([evidence](spikes/evidence/spike5-elf-align.txt)); APK 4/4 aligned (`ci/check-elf-align.sh`). Pixel 16 KB boot pending |
 | SPIKE-6 nested KWin resize/scale | ☑ | [SPIKE-6](spikes/SPIKE-6-nested-kwin.md) | GO with KWin ≥ 6.7 ([evidence](spikes/evidence/spike6/kwin-6.7-fractional.txt), [screenshot](spikes/evidence/spike6/nested-kwin-freeform.png)); KWin 6.3 integer scale only → ADR-0003 (proposed), O3 |
 | SPIKE-7 G1 vs S benchmark | ☐ (open) | [SPIKE-7](spikes/SPIKE-7-g1-vs-s.md) | Deferred to M5/M9 |
-| SPIKE-8 zero-copy KWin GL under proot (Tab S9, Adreno 740) | ☐ (open) | [SPIKE-8](spikes/SPIKE-8-zero-copy-adreno.md) | Deferred to M5. Top performance item |
+| SPIKE-8 KWin GL under proot (Tab S9, Adreno 740) | ◐ Stage A ☑ desktop, device ⧗; Stage B ☐ (M5) | [SPIKE-8](spikes/SPIKE-8-zero-copy-adreno.md) | KWin 6.8 has no QPainter → patch `patches/kwin/0001` ([ADR-0005](adr/0005-kwin-6.8-gl-without-render-node.md)). Plasma 6.8.4 composites on llvmpipe and Zink without a render node; scale ok; steady KWin CPU 18 % (llvmpipe) vs 3 % (6.7 QPainter) ([table](spikes/evidence/bakeoff/summary.md), [screenshot](spikes/evidence/bakeoff/shot-arch-native-plasma-gl-llvmpipe.png)) |
 | SPIKE-9 system shortcut capture (stock Android 16+) | ⧗ | [SPIKE-9](spikes/SPIKE-9-shortcut-capture.md) | Input & DeX lab ready |
 | SPIKE-10 T1 seccomp user-notification translator | ⧗ (open) | [SPIKE-10](spikes/SPIKE-10-t1-user-notif.md) | Features OK on desktop. stat p50: T0 33.5 µs, T1 18.5 µs, T1+sync 6.0 µs; pinned T0 8.9 µs ([evidence](spikes/evidence/spike10/unotif-bench-x86_64.txt)). Co-location finding → M7 |
 | SPIKE-11 Samsung DeX / One UI specifics (Tab S9) | ⧗ | [SPIKE-11](spikes/SPIKE-11-samsung-dex.md) | Input & DeX lab ready |
@@ -24,6 +24,9 @@ Device runs for every ⧗ item: [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md
 - [x] Debian testing vs Alpine 3.25 vs Arch, same package set, x86_64: size, fractional scale, Plasma start, apps start (native and proot), path-syscall counts. Debian is smallest (482 MiB zstd) and lowest CPU; Alpine ~1.9× Debian's native CPU.
 - [x] Found: KWin 6.8 has no QPainter compositing, so unpatched 6.8 cannot run nested in an app → ADR-0005 (KWin patch).
 - [ ] Portal-free rerun of the apps workload (Alpine and Arch activate `xdg-desktop-portal`, Debian has none installed).
+- [ ] Intermittent busy loop of `proot` + `plasmashell` + `kded6` with Plasma 6.8 under proot (SPIKE-8 finding 3) → investigate in M1.
+
+**Carried into M3 (from SPIKE-8 testing):** session-start deletes stale QLockFiles (`~/.local/state/*.lock`) before starting Plasma. After an app kill, a reused PID makes plasmashell wait forever.
 
 **M0 acceptance (SPEC §11)**
 - [x] All spike reports exist (`docs/spikes/SPIKE-1…12`).

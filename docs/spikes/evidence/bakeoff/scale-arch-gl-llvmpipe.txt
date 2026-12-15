@@ -1,0 +1,12 @@
+##### arch S=1.5 gl=llvmpipe
+start (host 2560x1600 @ 1.5): width: 2559 px, height: 1599 px | logical_width: 1706, logical_height: 1066
+host rotated 1600x2560: width: 1599 px, height: 2559 px | logical_width: 1066, logical_height: 1706
+host back 2560x1600: width: 2559 px, height: 1599 px | logical_width: 1706, logical_height: 1066
+freeform 801x533 logical: width: 1202 px, height: 800 px | logical_width: 801, logical_height: 533
+kwin alive
+##### arch S=1.75 gl=llvmpipe
+start (host 2560x1600 @ 1.75): width: 2559 px, height: 1600 px | logical_width: 1462, logical_height: 914
+host rotated 1600x2560: width: 1600 px, height: 2559 px | logical_width: 914, logical_height: 1462
+host back 2560x1600: width: 2559 px, height: 1600 px | logical_width: 1462, logical_height: 914
+freeform 801x533 logical: width: 1402 px, height: 933 px | logical_width: 801, logical_height: 533
+kwin alive

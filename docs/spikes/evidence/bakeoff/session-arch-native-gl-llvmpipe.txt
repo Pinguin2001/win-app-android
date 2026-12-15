@@ -1,0 +1,16 @@
+# arch native plasma-gl-llvmpipe, kwin present, host wayland-1
+{"label": "warmup", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 3.71, "cpu_s": 3.01}
+{"label": "run1", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 1.41, "cpu_s": 1.86}
+{"label": "run2", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 3.42, "cpu_s": 2.06}
+{"label": "run3", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 2.41, "cpu_s": 2.06}
+{"label": "run4", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 1.51, "cpu_s": 2.01}
+{"label": "run5", "kwin_socket_s": 0.1, "plasma_exec_s": 0.2, "ready_s": 1.41, "cpu_s": 1.93}
+## plasma.log tail
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+kf.solid.backends.udisks2: Failed to fetch all devices "org.freedesktop.DBus.Error.Disconnected" "Not connected to D-Bus server"
+## kwin.log (compositing)
+kwin_wayland_backend: xdg_toplevel_icon_manager_v1 isn't supported by the host compositor
+kwin_wayland_backend: Rendering on the surfaceless device "llvmpipe" with shm readback

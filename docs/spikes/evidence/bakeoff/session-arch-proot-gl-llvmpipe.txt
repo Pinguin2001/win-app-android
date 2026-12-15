@@ -1,0 +1,16 @@
+# arch proot plasma-gl-llvmpipe, kwin present, host wayland-1
+{"label": "warmup", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "timeout": true, "cpu_s_at_timeout": 270.49}
+{"label": "run1", "kwin_socket_s": 0.2, "plasma_exec_s": 0.3, "ready_s": 6.12, "cpu_s": 4.32}
+{"label": "run2", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 5.42, "cpu_s": 4.24}
+{"label": "run3", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "timeout": true, "cpu_s_at_timeout": 272.8}
+{"label": "run4", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "ready_s": 6.83, "cpu_s": 4.38}
+{"label": "run5", "kwin_socket_s": 0.2, "plasma_exec_s": 0.2, "timeout": true, "cpu_s_at_timeout": 273.08}
+## plasma.log tail
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+kpipewire_logging: error: "Failed to connect to PipeWire" 0
+received error while creating the stream "Failed to connect to PipeWire" Media monitor will not work.
+## kwin.log (compositing)
+kwin_wayland_backend: xdg_toplevel_icon_manager_v1 isn't supported by the host compositor
+kwin_wayland_backend: Rendering on the surfaceless device "llvmpipe" with shm readback
