@@ -9,6 +9,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 t="$root/tests/bakeoff"; out="$root/build/bakeoff"; mkdir -p "$out/results"
 ALPINE_VER=3.25.1
 step=${1:-all}
+for tool in docker curl zstd python3; do command -v $tool >/dev/null || { echo "missing: $tool"; exit 1; }; done
 
 fetch_bases() {
   cd "$out"
