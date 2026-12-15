@@ -46,16 +46,44 @@ M0 is **done pending device check**: run [DEVICE-RUN.md](spikes/DEVICE-RUN.md) o
 ## M1: App skeleton, image pipeline, proot "hello" (◐ started 2026-12-15)
 Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.desktop`, O3 Debian testing snapshot ([ADR-0003](adr/0003-base-image-kwin-6.7.md), accepted). Work order: the device path first (proot `uname`, `sigsys-probe`, `exec-probe` in the real app), then the image pipeline, CI and `burrow-bench`.
 
+**Scope (SPEC §11 M1)**
+- [x] proot signal fix (`patches/proot/0003`); `sigsys-probe` gained `EINTR`, `SA_RESTART` and signal-race checks ([SPIKE-2](spikes/SPIKE-2-sigsys.md) finding 1, [evidence](spikes/evidence/spike2/sigsys-sim-x86_64.txt)).
+- [x] Rust workspace: `burrow-runtime` (proot argv, extractor, minisign/manifest, atomic install), `libburrow_host.so` (JNI), `burrow-bench` scaffold. 15 tests.
+- [x] Gradle `:app`, `:runtime`, `:native`; Compose onboarding, Home, Report, Logs; `SessionService` (specialUse); capability probe and report; exec-strategy probe with cache; `ProotRuntime` runs `bash -lc 'uname -a; cat /etc/os-release'` into Logs. 14 Kotlin unit tests.
+- [x] `rootfs/build-test.sh`: 4.1 MB test rootfs with `sigsys-probe`, `exec-probe`, `burrow-bench` (bundled in debug APKs).
+- [x] Desktop simulation of the device path: `ci/proot-hello-sim.sh` PASS (7/7 runs: hello, exec-probe A+B, sigsys-probe root+user, bench A+B).
+- [ ] `rootfs/build.sh` (testing snapshot, no Plasma), manifest signing, downloader with resume and verification.
+- [ ] CI workflows 1 and 2 (`rust.yml`, `android.yml`), APK size budget check.
+
 **Acceptance (SPEC §11)**
-- [ ] Unit tests and `ci/sigsys-sim.sh` pass.
-- [ ] Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (both strategies) through proot; no process dies of SIGSYS.
-- [ ] The ELF alignment check passes; APK ≤ 30 MB.
+- [ ] Unit tests and `ci/sigsys-sim.sh` pass. Local: Rust 15/15, Kotlin 14/14, `ci/sigsys-sim.sh` PASS; CI pending.
+- [ ] Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (both strategies) through proot; no process dies of SIGSYS. ⧗ device check below; desktop simulation PASS.
+- [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 2.9 MB).
 
 ## M2–M11
 See SPEC §11. Add each milestone's acceptance criteria here as checklist items when the milestone starts.
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M1 app: proot hello and acceptance probes (Tab S9 first, then Pixel 9)
+Build (or use the APKs sent in chat): `native/build-app-natives.sh && (cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)`.
+1. Install both APKs:
+   ```
+   adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+   adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+   ```
+2. **Manual run.** Open Burrow. In onboarding: check that the report shows the device, GPU and page size; *Install test image*; allow notifications; *Finish*. On Home:
+   - *Run hello*: a notification appears while it runs; Logs shows `Linux localhost … aarch64` and `PRETTY_NAME="Debian GNU/Linux forky/sid"`; Home shows `hello: ok`.
+   - *Run probes*: expected `7/7 passed` (or 6/7 if Strategy A fails on this device, which is allowed; the selected strategy must pass). Report → *Exec strategy* shows A or B.
+   - `adb pull /sdcard/Android/data/dev.burrow.desktop/files/m1-probes.json` and attach it.
+3. **Instrumented test (the acceptance run):**
+   ```
+   adb shell am instrument -w -e class dev.burrow.desktop.ProotOnDeviceTest dev.burrow.desktop.test/androidx.test.runner.AndroidJUnitRunner
+   ```
+   Expected: `OK (1 test)`. Details: `adb logcat -d -s BurrowM1` and `adb pull /sdcard/Android/data/dev.burrow.desktop/files/m1-instrumented.json`.
+4. **What to report:** both JSON files, the Report tab's *Copy JSON*, and any `burrow-sigsys:` lines from Logs (syscalls trapped on this device). Note the exec strategy each device picks (this also closes SPIKE-1).
+5. DeX (Tab S9): with DeX on, open Burrow in a window, resize it, toggle DeX: the app must not restart and a running probe must continue.
 
 ### M0 spike APK (both devices): steps in [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md)
 | Check | Device | Expected | Feeds |
