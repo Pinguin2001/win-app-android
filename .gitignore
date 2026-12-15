@@ -3,3 +3,7 @@ out/
 *.apk
 local.properties
 .gradle/
+
+# generated spike artifacts (native/build-spike-artifacts.sh)
+android/spikes/src/main/jniLibs/
+android/spikes/src/main/assets/
