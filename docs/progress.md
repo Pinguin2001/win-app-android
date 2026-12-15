@@ -43,7 +43,15 @@ M0 is **done pending device check**: run [DEVICE-RUN.md](spikes/DEVICE-RUN.md) o
 - P1: Samsung Galaxy Tab S9 series (Snapdragon 8 Gen 2, Adreno 740): proot, tablet mode and DeX
 - P2: Google Pixel 9 series (Tensor G4, Mali-G715): AVF and proot
 
-## M1–M11
+## M1: App skeleton, image pipeline, proot "hello" (◐ started 2026-12-15)
+Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.desktop`, O3 Debian testing snapshot ([ADR-0003](adr/0003-base-image-kwin-6.7.md), accepted). Work order: the device path first (proot `uname`, `sigsys-probe`, `exec-probe` in the real app), then the image pipeline, CI and `burrow-bench`.
+
+**Acceptance (SPEC §11)**
+- [ ] Unit tests and `ci/sigsys-sim.sh` pass.
+- [ ] Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (both strategies) through proot; no process dies of SIGSYS.
+- [ ] The ELF alignment check passes; APK ≤ 30 MB.
+
+## M2–M11
 See SPEC §11. Add each milestone's acceptance criteria here as checklist items when the milestone starts.
 
 ## Needs device check

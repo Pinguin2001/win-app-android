@@ -326,8 +326,8 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 
 ### 6.5 Guest image (rootfs)
 
-- **Base:** Debian 13 "trixie" arm64, built reproducibly with `mmdebstrap` in CI (`rootfs/build.sh`). trixie ships Plasma **6.3.6** (KWin and plasma-mobile). An optional "edge" channel MAY track Debian testing for newer Plasma (sid currently has 6.7).
-  - **Pending O3 / ADR-0003 (proposed):** SPIKE-6 showed that nested KWin only handles a fractional host scale from **6.7** on. ADR-0003 proposes a pinned Debian testing snapshot as the default base. Until it is decided, trixie means integer scaling only (§6.6).
+- **Base:** Debian **testing** arm64 from a pinned `snapshot.debian.org` timestamp (ADR-0003, accepted), built reproducibly with `mmdebstrap` in CI (`rootfs/build.sh --snapshot <timestamp>`). Nested KWin handles a fractional host scale only from **6.7** on (SPIKE-6); testing has 6.7 and moves to 6.8, which needs Burrow's KWin patch (ADR-0005).
+  - The snapshot pin only moves after the devhost test and an on-device smoke test pass. A stable channel returns with Debian 14.
 - **Package set** (minimal, `--no-install-recommends`; the final list lives in `rootfs/packages.txt`):
   - `kwin-wayland`, `plasma-workspace`, `plasma-desktop`, `plasma-mobile`, `xwayland`, `konsole`, `dolphin`, `kate`, `systemsettings`, `breeze`, `pipewire`, `pipewire-pulse`, `wireplumber`, `dbus`, `dbus-user-session`, `fonts-noto-core`, `fonts-noto-color-emoji`, `locales`, `ca-certificates`, `sudo`, `apt`, `xdg-utils`;
   - explicitly **excluded**: `plasma-nm`, NetworkManager, `polkitd` agents, `plasma-discover`, `baloo` indexer, `kdeconnect`, `drkonqi`;
@@ -606,9 +606,9 @@ The reference experience is Linux on DeX: a full Linux desktop in one native-fee
 **Toolchain (pin exact versions in repo files when created):**
 - JDK 21, latest stable AGP and Gradle, Kotlin 2.x, Compose BOM.
 - Android NDK r28 or later (16 KB-aligned by default). Rust stable with `cargo-ndk` and targets `aarch64-linux-android`, `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu` (tests).
-- Debian trixie container for `rootfs/` and guest crates (cross-compile with `gcc-aarch64-linux-gnu`, or build natively under qemu).
+- Debian container (testing, same snapshot as the image) for `rootfs/` and guest crates (cross-compile with `gcc-aarch64-linux-gnu`, or build natively under qemu).
 
-**Licensing.** Burrow's own code is under **GPL-3.0-or-later** (open question O1). proot is GPL-2.0, shipped as a separate executable. libslirp is BSD-3. waypipe is GPL-3.0. Mesa is MIT. Guest packages keep their Debian licenses. The image ships `/usr/share/doc/*/copyright`, and the app has an "Open-source licenses" screen.
+**Licensing.** Burrow's own code is under **GPL-3.0-or-later** (O1, decided; `LICENSE`). proot is GPL-2.0, shipped as a separate executable. libslirp is BSD-3. waypipe is GPL-3.0. Mesa is MIT. Guest packages keep their Debian licenses. The image ships `/usr/share/doc/*/copyright`, and the app has an "Open-source licenses" screen.
 
 ---
 
@@ -636,7 +636,7 @@ There is **no Android device in the cloud development environment**. The design 
 
 ### 10.2 Devhost integration test (CI, x86_64)
 1. Start `burrow-devhost --headless --size 1920x1080 --socket $XDG_RUNTIME_DIR/burrow-0`.
-2. In a Debian trixie container (x86_64, same package set): `WAYLAND_DISPLAY=burrow-0 dbus-run-session startplasma-wayland` with Tier S env.
+2. In a Debian testing container (x86_64, same snapshot and package set): `WAYLAND_DISPLAY=burrow-0 dbus-run-session startplasma-wayland` with Tier S env.
 3. Wait for `SessionReady` from a real `burrow-agent` instance.
 4. Take screenshots through `devhost --screenshot`. Assert the panel region is non-uniform, then simulate a click on the app launcher through injected input and assert the launcher popup appears (a pixel diff past a threshold).
 5. Clipboard round-trip through the agent; IME commit of "héllo 漢字" into Kate (verify through Kate's D-Bus `document.text()`).
@@ -669,7 +669,7 @@ Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO
 ### M1: App skeleton, image pipeline, proot "hello"
 - Gradle project, the three modules, Compose UI (onboarding, home, logs), `SessionService`, capability probe and report.
 - Rust workspace scaffold; `libburrow_host.so` loads through JNI; CI workflows 1 and 2; `burrow-bench` scaffold.
-- `rootfs/build-test.sh` plus `rootfs/build.sh` (trixie base with no Plasma yet); manifest signing; downloader with resume and verification; extractor (read-only modes for ELF files).
+- `rootfs/build-test.sh` plus `rootfs/build.sh` (testing snapshot base with no Plasma yet); manifest signing; downloader with resume and verification; extractor (read-only modes for ELF files).
 - proot submodule plus the SIGSYS handler patch and generated policy table (§6.3.1); exec strategies A and B (§6.3) with the probe; `sigsys-probe` and `exec-probe` in the test rootfs.
 - `ProotRuntime` launches `/bin/bash -lc 'uname -a; cat /etc/os-release'` and streams the output to the Logs screen.
 
@@ -803,9 +803,9 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 ---
 
 ## 13. Open questions (for the product owner)
-- **O1:** Licensing of Burrow's own code (GPL-3.0-or-later proposed, which suits proot and waypipe).
-- **O2:** Final name and application ID.
-- **O3:** Should the image channel default to Debian stable (Plasma 6.3) or a newer Plasma (Debian testing or Burrow backports)? SPIKE-6 found that fractional scaling needs KWin ≥ 6.7. **Proposed now (ADR-0003): a pinned Debian testing snapshot by default.**
+- **O1 (decided, M1):** Burrow's own code is GPL-3.0-or-later, which suits proot and waypipe.
+- **O2 (decided, M1):** name Burrow, application ID `dev.burrow.desktop`.
+- **O3 (decided, M1):** the image defaults to a pinned Debian testing snapshot (ADR-0003), because fractional scaling needs KWin ≥ 6.7 (SPIKE-6).
 - **O4:** Default apps in the base image beyond Konsole, Dolphin and Kate (a browser makes the image ~250 MB bigger).
 - **O5:** Telemetry: proposed **none**. Crash reports stay local and are shared manually.
 

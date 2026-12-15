@@ -1,6 +1,6 @@
 # ADR-0003: The base image needs KWin ≥ 6.7 for fractional scaling
 
-- **Status:** Proposed. The product owner decides (open question O3).
+- **Status:** Accepted by the product owner (O3), 2026-12-15, at the start of M1.
 - **Date:** 2026-12-15
 
 ## Context
@@ -26,11 +26,12 @@ With integer scaling, the choice is between text far too small and too large, or
    - Pro: least work.
    - Con: a visibly worse UX on both primary devices.
 
-## Proposed decision
+## Decision
 **Option 1.** Build the base on a pinned Debian testing snapshot. The snapshot only moves after the devhost test and an on-device smoke test pass. The "edge" channel from §6.5 becomes the default; the stable channel is dropped until Debian 14 ships.
 
 ## Consequences
-- SPEC §6.5 and O3 change once this is accepted.
+- SPEC §6.5, §8, §10.2 and O3 are updated (M1).
+- Debian testing moves to KWin 6.8, which needs Burrow's KWin patch (ADR-0005). From M3, Burrow's apt repo ships the patched `kwin-wayland` for the pinned snapshot.
 - `rootfs/build.sh` takes a snapshot timestamp. CI records it in `manifest.json`.
 - SPIKE-5's alignment scan must be re-run on the testing closure in M1. It is cheap and scripted.
 - The host compositor keeps an integer-scale code path for KWin < 6.7, which costs little and helps when testing images older than 6.7.
