@@ -1,0 +1,19 @@
+[package]
+name = "burrow-testclients"
+description = "Wayland test clients for the test rootfs (guest, glibc): exercise host compositor paths that the Debian test clients cannot reach without Mesa."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wayland-client = "=0.31.15"
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+burrow-compositor = { version = "0.1.0", path = "../burrow-compositor" }
+burrow-devhost = { version = "0.1.0", path = "../burrow-devhost" }

@@ -119,6 +119,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "burrow-testclients"
+version = "0.1.0"
+dependencies = [
+ "burrow-compositor",
+ "burrow-devhost",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
 name = "calloop"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

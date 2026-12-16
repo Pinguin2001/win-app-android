@@ -99,6 +99,9 @@ fun HomeScreen(runtime: BurrowRuntime) {
                     Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, touchMode, "foot") }) {
                         Text("foot")
                     }
+                    Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, touchMode, "burrow-subsurfaces") }) {
+                        Text("subsurfaces")
+                    }
                 }
                 Text("Touch mode applies to the touchscreen; keyboard and mouse always work. Output appears in Logs.",
                     style = MaterialTheme.typography.bodySmall)

@@ -2,7 +2,7 @@
 # Tiny arm64 test rootfs for the instrumented test and the M1 "hello" (SPEC §10.3):
 # glibc, bash, dash, busybox applets, and Burrow's guest test binaries in /opt/burrow-tests
 # (sigsys-probe, exec-probe, burrow-bench); for the host compositor (M2) foot,
-# weston-simple-shm, a cursor theme and the Compose tables. weston-simple-shm is taken alone
+# weston-simple-shm, burrow-subsurfaces, a cursor theme and the Compose tables. weston-simple-shm is taken alone
 # from the weston package (it only needs libwayland-client): weston's full closure (Mesa,
 # LLVM, …) would make this image ~150 MB.
 #
@@ -43,8 +43,8 @@ gen="$work/gen"; mkdir -p "$gen"
 python3 "$root/ci/gen-sigsys-policy.py" emit-c --arch "$policy_arch" --api all > "$gen/blocked.h"
 $cc -O2 -Wall -I"$gen" -o "$gen/sigsys-probe" "$root/tests/sigsys/sigsys-probe.c"
 $cc -O2 -Wall -o "$gen/exec-probe" "$root/tests/exec/exec-probe.c" -ldl
-(cd "$root/rust" && cargo build -q --release -p burrow-bench --target "$rust_target")
-cp "$root/rust/target/$rust_target/release/burrow-bench" "$gen/"
+(cd "$root/rust" && cargo build -q --release -p burrow-bench -p burrow-testclients --target "$rust_target")
+cp "$root/rust/target/$rust_target/release/burrow-bench" "$root/rust/target/$rust_target/release/burrow-subsurfaces" "$gen/"
 
 rfs="$work/rootfs"
 "$root/rootfs/mmdebstrap.sh" --quiet --variant=extract --architectures="$arch" \
@@ -87,6 +87,8 @@ done
 [ -e "$rfs/usr/bin/sh" ] || ln -s dash "$rfs/usr/bin/sh"
 mkdir -p "$rfs/opt/burrow-tests" "$rfs/root" "$rfs/home/user" "$rfs/tmp" "$rfs/run"
 install -m 0555 "$gen/sigsys-probe" "$gen/exec-probe" "$gen/burrow-bench" "$rfs/opt/burrow-tests/"
+# Host compositor test client (subsurfaces as overlay layers, M2); on PATH like foot.
+install -m 0555 "$gen/burrow-subsurfaces" "$rfs/usr/bin/"
 printf 'root:x:0:0:root:/root:/bin/bash\nuser:x:1000:1000:Burrow user:/home/user:/bin/bash\n' > "$rfs/etc/passwd"
 printf 'root:x:0:\nuser:x:1000:\n' > "$rfs/etc/group"
 echo "burrow-test" > "$rfs/etc/hostname"

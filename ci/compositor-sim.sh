@@ -6,7 +6,8 @@
 #  1. weston-simple-shm renders and animates (screenshot through the control socket);
 #  2. foot receives typed text and writes it to /tmp in the guest: evdev keys a b y Enter
 #     give "abz" once the host switched to the German layout (QWERTZ, SPEC §6.8);
-#  3. foot's cursor (DMZ-White from the test rootfs) reaches the host as an image.
+#  3. foot's cursor (DMZ-White from the test rootfs) reaches the host as an image;
+#  4. burrow-subsurfaces gives three layers (background, animation, overlay) and animates.
 # Exits non-zero if either fails or a process dies of SIGSYS.
 # Needs what ci/proot-hello-sim.sh needs (docker for the test rootfs) plus libxkbcommon-dev.
 set -euo pipefail
@@ -109,6 +110,16 @@ if wait_for 20 "foot mapped" at_least toplevels 1 && wait_for 10 "foot drew" at_
 fi
 verdict "$r" foot "(typed with de layout: '$(cat "$files/tmp/typed" 2>/dev/null)', screenshot $b/foot.png)"
 verdict "$cursor_ok" foot "cursor (${cursor_desc#ok })"
+wait "$guest_pid" || true
+
+# 4. burrow-subsurfaces
+guest 6 burrow-subsurfaces burrow-subsurfaces
+r=fail; nl=0
+for _ in $(seq 200); do nl=$(($(cmd layers | wc -w) - 1)); [ "$nl" -ge 3 ] && break; sleep 0.1; done
+u0="$(stat layer_updates)"; sleep 1; u1="$(stat layer_updates)"
+[ "$nl" -eq 3 ] && [ "$u1" -gt "$((u0 + 20))" ] && r=ok
+cmd "screenshot $b/burrow-subsurfaces.png" >/dev/null || true
+verdict "$r" burrow-subsurfaces "($nl layers: $(cmd layers | cut -d' ' -f2-); $((u1 - u0)) updates in 1 s)"
 wait "$guest_pid" || true
 cmd quit >/dev/null || true
 wait "$host_pid" || true
