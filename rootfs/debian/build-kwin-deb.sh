@@ -19,12 +19,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 snapshot="$(cat "$root/rootfs/SNAPSHOT")"
-key="$( { echo "$KWIN_VERSION$BURROW_SUFFIX $snapshot $(uname -m)"; cat "$0" "$root"/patches/kwin/*.patch; } | sha256sum | cut -c1-16)"
+key="$( { echo "$KWIN_VERSION$BURROW_SUFFIX $snapshot $(uname -m)"; cat "$0" "$root/rootfs/apt/pin-plasma-6.8.sh" "$root"/patches/kwin/*.patch; } | sha256sum | cut -c1-16)"
 dest="$out/$key"
 if ls "$dest"/*.deb >/dev/null 2>&1; then ls "$dest"/*.deb; exit 0; fi
 mkdir -p "$out"; out="$(cd "$out" && pwd)"; dest="$out/$key"
 work="$(mktemp -d -p "$out" work.XXXXXX)"; trap 'rm -rf "$work"' EXIT
-cp "$root"/patches/kwin/*.patch "$work/"
+cp "$root"/patches/kwin/*.patch "$root/rootfs/apt/pin-plasma-6.8.sh" "$work/"
 
 extra=()
 if [ -n "${HTTPS_PROXY:-${https_proxy:-}}" ]; then
@@ -47,14 +47,13 @@ docker run --rm "${extra[@]}" -v "$work:/work" -w /work \
     printf "%s\n" "deb [check-valid-until=no] $mirror testing main" \
       "deb [check-valid-until=no] $mirror experimental main" \
       "deb-src [check-valid-until=no] $mirror experimental main" > /etc/apt/sources.list
-    # Plasma 6.8.4 comes from experimental; everything else (Qt, Frameworks) from testing.
-    printf "Package: *\nPin: version 4:6.8.4*\nPin-Priority: 990\n\nPackage: *\nPin: version 6.8.4*\nPin-Priority: 990\n" \
-      > /etc/apt/preferences.d/plasma-6.8
     apt-get -q update >/dev/null
+    # Plasma 6.8 comes from experimental; everything else (Qt, Frameworks) from testing.
+    sh /work/pin-plasma-6.8.sh
     apt-get -qy install --no-install-recommends build-essential devscripts quilt fakeroot ca-certificates >/dev/null
     apt-get -q source --only-source "kwin=$KWIN_VERSION" >/dev/null
     cd kwin-*/
-    n=0
+    mkdir -p debian/patches; n=0
     for p in /work/*.patch; do
       n=$((n + 1)); cp "$p" "debian/patches/burrow-$n.patch"; echo "burrow-$n.patch" >> debian/patches/series
     done

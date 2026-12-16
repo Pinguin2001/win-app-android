@@ -1,0 +1,92 @@
+# Tab S9 run 3: Diagnose KWin with the burrow-segv crash reporter (in-app log, as shared by the owner)
+<pasted_content id="e0aa">
+document:
+1797436667037 HOST Burrow dev.burrow.desktop v1, native 0.1.0
+1797436669464 HOST compositor: 2800x1752 at scale 1.7083334, 120 Hz; touch: Tablet
+1797436669473 HOST keyboard layout: de
+1797436669535 RUNTIME exec strategy A (A works)
+1797436669546 RUNTIME DNS: fe80::1%wlan0, 192.168.2.1
+1797436669553 RUNTIME desktop: phantom-process monitor default (on)
+1797436669553 RUNTIME desktop: desktop shell, LANG=en_US.UTF-8, 5 render threads; proot starting at +31 ms
+1797436669572 RUNTIME exec [direct, uid 1000]: /bin/sh -c export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE KWIN_COMPOSE=Q QT_QUICK_BACKEND=software
+export GLIBC_TUNABLES=glibc.pthread.rseq=0 QT_LOGGING_RULES='kwin_*.debug=true;qt.qpa.*=true'
+mkdir -p "$XDG_RUNTIME_DIR" /tmp/.X11-unix /tmp/.ICE-unix; chmod 0700 "$XDG_RUNTIME_DIR"; chmod 1777 /tmp/.X11-unix /tmp/.ICE-unix
+echo "diag: $(uname -srm), $(nproc) CPUs, uid $(id -u), $(grep -c ^processor /proc/cpuinfo 2>/dev/null) in cpuinfo"
+echo "diag: open files $(ulimit -n), $(ls /proc | grep -c '^[0-9]') processes visible"
+dbus-run-session -- sh -c '
+  pre=; [ -r /usr/local/lib/burrow-segv.so ] && pre=/usr/local/lib/burrow-segv.so && echo "diag: crash reporter preloaded"
+  LD_PRELOAD=$pre kwin_wayland --socket diag-0 --no-lockscreen 2>&1 & p=$!
+  for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; kill -0 $p 2>/dev/null || break; done
+  if kill -0 $p 2>/dev/null; then echo "diag: kwin_wayland still running after 10 s (good)"; kill $p; fi
+  wait $p; rc=$?
+  if [ $rc -gt 128 ]; then echo "diag: kwin_wayland exit status $rc = killed by signal $((rc - 128)) ($(kill -l $((rc - 128)) 2>/dev/null))"; else echo "diag: kwin_wayland exit status $rc"; fi
+  QT_QPA_PLATFORM=offscreen kwin_wayland --version 2>&1 | head -3; echo "diag: kwin_wayland --version exit $?"
+'
+1797436669603 GUEST burrow-sigsys: set_robust_list in /usr/bin/env
+1797436669603 GUEST burrow-sigsys: void in /usr/bin/env
+1797436669617 GUEST burrow-sigsys: set_robust_list in /usr/bin/dash
+1797436669631 GUEST burrow-sigsys: set_robust_list in /usr/bin/mkdir
+1797436669642 GUEST burrow-sigsys: set_robust_list in /usr/bin/chmod
+1797436669653 GUEST burrow-sigsys: set_robust_list in /usr/bin/uname
+1797436669659 GUEST burrow-sigsys: set_robust_list in /usr/bin/nproc
+1797436669667 GUEST burrow-sigsys: set_robust_list in /usr/bin/id
+1797436669674 GUEST burrow-sigsys: set_robust_list in /usr/bin/grep
+1797436669676 GUEST diag: Linux 5.15.197-android13-8-34491669-abX810XXU6FZK2 aarch64, 8 CPUs, uid 1000, 8 in cpuinfo
+1797436669689 GUEST burrow-sigsys: set_robust_list in /usr/bin/ls
+1797436669696 GUEST diag: open files 32768, 6 processes visible
+1797436669708 GUEST burrow-sigsys: set_robust_list in /usr/bin/dbus-run-session
+1797436669725 GUEST burrow-sigsys: set_robust_list in /usr/bin/dbus-daemon
+1797436669765 GUEST diag: crash reporter preloaded
+1797436669770 GUEST burrow-sigsys: set_robust_list in /usr/bin/sleep
+1797436670149 GUEST burrow-sigsys: set_robust_list in /usr/bin/kwin_wayland
+1797436670353 GUEST Failed to gain real time thread priority (See CAP_SYS_NICE in the capabilities(7) man page). error: Operation not permitted
+1797436670355 GUEST Detected locale "C" with character encoding "ANSI_X3.4-1968", which is not UTF-8.
+1797436670355 GUEST Qt depends on a UTF-8 locale, and has switched to "C.UTF-8" instead.
+1797436670355 GUEST If this causes problems, reconfigure your locale. See the locale(1) manual
+1797436670355 GUEST for more information.
+1797436670355 GUEST qt.qpa.plugin: init_platform called with pluginNamesWithArguments "wayland-org.kde.kwin.qpa" platformPluginPath "" platformThemeName ""
+1797436670364 GUEST qt.qpa.plugin: Attempting to load Qt platform plugin "wayland-org.kde.kwin.qpa" with arguments QList()
+1797436670365 GUEST qt.qpa.plugin: Successfully loaded Qt platform plugin "wayland-org.kde.kwin.qpa"
+1797436670365 GUEST qt.qpa.theme: Adding platform integration's theme names to list of theme names: QList("generic")
+1797436670365 GUEST qt.qpa.theme: Attempting to create platform theme "generic" via QPlatformThemeFactory::create
+1797436670366 GUEST qt.qpa.theme: Attempting to create platform theme "generic" via createPlatformTheme
+1797436670368 GUEST qt.qpa.fonts: default fonts: system QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) fixed QFont(monospace,9,-1,2,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+1797436670368 GUEST qt.qpa.theme: Successfully created platform theme "generic" via createPlatformTheme
+1797436670368 GUEST kwin_watchdog: Watchdog: disabled, not running on a systemd environment or watchdog is not set up. No WATCHDOG_USEC.
+1797436670408 GUEST burrow-segv: pid 31654 got signal 11 (Segmentation fault), code 1, fault address (nil)
+1797436670408 GUEST burrow-segv:   pc 0x7491c89064 = /usr/lib/aarch64-linux-gnu/libkwin.so.6+0x649064 (_ZNK4KWin11UdevMonitor2fdEv+0x4)
+1797436670408 GUEST burrow-segv:   lr 0x7491899814 = /usr/lib/aarch64-linux-gnu/libkwin.so.6+0x259814 (_ZN4KWin10GpuManagerC2Ev+0xc8)
+1797436670408 GUEST burrow-segv:   sp 0x7fe06fcf40 fp 0x7fe06fd030
+1797436670408 GUEST burrow-segv:   x0 0
+1797436670408 GUEST burrow-segv:   x1 0x55001b4db0
+1797436670408 GUEST burrow-segv:   x2 0x20
+1797436670408 GUEST burrow-segv:   x3 0x55001b25c0
+1797436670408 GUEST burrow-segv:   x4 0xa
+1797436670408 GUEST burrow-segv:   x5 0x55001b4db0
+1797436670408 GUEST burrow-segv:   x6 0
+1797436670408 GUEST burrow-segv:   x7 0x55001b25b0
+1797436670410 GUEST burrow-segv: backtrace (9 frames):
+1797436670410 GUEST burrow-segv:   #0 0x749245cbf0 = /usr/local/lib/burrow-segv.so+0xbf0
+1797436670410 GUEST burrow-segv:   #1 0x749247a84c = linux-vdso.so.1+0x84c (__kernel_rt_sigreturn+0)
+1797436670410 GUEST burrow-segv:   #2 0x7491c89064 = /usr/lib/aarch64-linux-gnu/libkwin.so.6+0x649064 (_ZNK4KWin11UdevMonitor2fdEv+0x4)
+1797436670410 GUEST burrow-segv:   #3 0x7491899814 = /usr/lib/aarch64-linux-gnu/libkwin.so.6+0x259814 (_ZN4KWin10GpuManagerC2Ev+0xc8)
+1797436670410 GUEST burrow-segv:   #4 0x74919d0e20 = /usr/lib/aarch64-linux-gnu/libkwin.so.6+0x390e20 (_ZN4KWin11Application16createGpuManagerEv+0x20)
+1797436670410 GUEST burrow-segv:   #5 0x5500058c60 = kwin_wayland+0x58c60
+1797436670411 GUEST burrow-segv:   #6 0x748e5d2f1c = /usr/lib/aarch64-linux-gnu/libc.so.6+0x22f1c
+1797436670411 GUEST burrow-segv:   #7 0x748e5d305c = /usr/lib/aarch64-linux-gnu/libc.so.6+0x2305c (__libc_start_main+0x9c)
+1797436670411 GUEST burrow-segv:   #8 0x550005c730 = kwin_wayland+0x5c730
+1797436670411 GUEST burrow-segv: frame-pointer chain:
+1797436670411 GUEST burrow-segv:   fp#0 0x6d5174919d0e20 (no module)
+1797436670411 GUEST burrow-segv:   fp#1 0xdedd500058c60 (no module)
+1797436670411 GUEST burrow-segv:   fp#2 0x277f748e5d2f1c (no module)
+1797436670411 GUEST burrow-segv:   fp#3 0x2c3df48e5d305c (no module)
+1797436670411 GUEST burrow-segv:   fp#4 0x5369550005c730 (no module)
+1797436670776 GUEST diag: kwin_wayland exit status 139 = killed by signal 11 (SEGV)
+1797436670786 GUEST burrow-sigsys: set_robust_list in /usr/bin/head
+1797436670932 GUEST Failed to gain real time thread priority (See CAP_SYS_NICE in the capabilities(7) man page). error: Operation not permitted
+1797436670932 GUEST Detected locale "C" with character encoding "ANSI_X3.4-1968", which is not UTF-8.
+1797436670932 GUEST Qt depends on a UTF-8 locale, and has switched to "C.UTF-8" instead.
+1797436671003 GUEST diag: kwin_wayland --version exit 0
+1797436671007 RUNTIME exit 0 after 1434 ms
+1797436671010 RUNTIME KWin diagnosis: session ended: exit 0
+</pasted_content id="e0aa">

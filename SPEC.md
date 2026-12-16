@@ -330,7 +330,8 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 
 ### 6.5 Guest image (rootfs)
 
-- **Base:** Debian **testing** arm64 from a pinned `snapshot.debian.org` timestamp (ADR-0003, accepted), built reproducibly with `mmdebstrap` in CI (`rootfs/build.sh --snapshot <timestamp>`). Nested KWin handles a fractional host scale only from **6.7** on (SPIKE-6); testing has 6.7 and moves to 6.8, which needs Burrow's KWin patch (ADR-0005).
+- **Base:** Debian **testing** arm64 from a pinned `snapshot.debian.org` timestamp (ADR-0003, accepted), built reproducibly with `mmdebstrap` in CI (`rootfs/build.sh --snapshot <timestamp>`). Nested KWin handles a fractional host scale only from **6.7** on (SPIKE-6).
+  - The full profile takes **Plasma 6.8** from the same snapshot's experimental suite, pinned by `rootfs/apt/pin-plasma-6.8.sh`, with **Burrow's KWin** (`rootfs/debian/build-kwin-deb.sh`: Debian's `kwin` source + `patches/kwin`, ADR-0005) (ADR-0010). Stock KWin 6.7.4 crashes in apps on Android (no uevent netlink socket under SELinux).
   - The snapshot pin only moves after the devhost test and an on-device smoke test pass. A stable channel returns with Debian 14.
 - **Package set** (minimal, `--no-install-recommends`; the final list lives in `rootfs/packages.txt`):
   - `kwin-wayland`, `plasma-workspace`, `plasma-desktop`, `plasma-mobile`, `xwayland`, `konsole`, `dolphin`, `kate`, `systemsettings`, `breeze`, `pipewire`, `pipewire-pulse`, `wireplumber`, `dbus`, `dbus-user-session`, `fonts-noto-core`, `fonts-noto-color-emoji`, `locales`, `ca-certificates`, `sudo`, `apt`, `xdg-utils`;

@@ -6,8 +6,11 @@
 #
 # Usage: rootfs/build.sh [--arch arm64|amd64] [--profile base|full] [--snapshot TS]
 #                        [--version V] [--out DIR] [--sign SECRET_KEY_FILE] [--deb FILE.deb]...
-#   --deb: extra local packages installed last (burrow-guest, from rootfs/debian/build-guest-deb.sh);
+#   --deb: extra local packages installed last, in one dpkg run (burrow-guest from
+#          rootfs/debian/build-guest-deb.sh, Burrow's KWin from rootfs/debian/build-kwin-deb.sh);
 #          must lie inside the repository (the builder container mounts it).
+# The full profile takes Plasma 6.8 from the snapshot's experimental suite, pinned by
+# rootfs/apt/pin-plasma-6.8.sh; the pin stays in the image (ADR-0010).
 # Output (DIR, default out/rootfs):
 #   rootfs-<V>-<arch>.tar.zst   the proot rootfs
 #   manifest.json               version, snapshot, sizes, SHA-256 (rootfs/manifest.py)
@@ -44,10 +47,17 @@ mkdir -p "$out" "$root/build"
 work="$(mktemp -d -p "$root/build" rootfs-work.XXXXXX)"; trap 'rm -rf "$work"' EXIT
 rfs="$work/rootfs"
 deb_hooks=()
-for d in "${debs[@]}"; do
-  deb_hooks+=(--customize-hook="copy-in $d /tmp" \
-    --customize-hook="chroot \"\$1\" dpkg -i /tmp/$(basename "$d") && rm -f \"\$1/tmp/$(basename "$d")\"")
-done
+if [ ${#debs[@]} -gt 0 ]; then
+  deb_hooks+=(--customize-hook='mkdir -p "$1/tmp/burrow-debs"' --customize-hook="copy-in ${debs[*]} /tmp/burrow-debs" \
+    --customize-hook='chroot "$1" sh -c "dpkg -i /tmp/burrow-debs/*.deb" && rm -r "$1/tmp/burrow-debs"')
+fi
+suites=("deb $mirror testing main")
+pin_hooks=()
+if [ "$profile" = full ]; then
+  suites+=("deb $mirror experimental main")
+  # After apt-get update, before --include is resolved.
+  pin_hooks+=(--essential-hook="APT_CONFIG=\"\$MMDEBSTRAP_APT_CONFIG\" sh $root/rootfs/apt/pin-plasma-6.8.sh \"\$1/etc/apt/preferences.d/plasma-6-8.pref\"")
+fi
 
 "$root/rootfs/mmdebstrap.sh" --quiet --variant=minbase --architectures="$arch" --include="$pkgs" \
   --keyring="$("$root/rootfs/keyring.sh")" \
@@ -61,10 +71,11 @@ done
       echo burrow > /etc/hostname
       printf \"127.0.0.1 localhost burrow\n::1 localhost ip6-localhost\n\" > /etc/hosts
     "' \
-  --customize-hook="echo 'deb $mirror testing main' > \"\$1/etc/apt/sources.list\"; rm -f \"\$1/etc/apt/sources.list.d/\"*" \
+  "${pin_hooks[@]}" \
+  --customize-hook="printf '%s\\n' ${suites[*]@Q} > \"\$1/etc/apt/sources.list\"; rm -f \"\$1/etc/apt/sources.list.d/\"*" \
   "${deb_hooks[@]}" \
   --customize-hook='rm -rf "$1"/var/lib/apt/lists/* "$1"/var/cache/apt/*.bin "$1"/var/log/*.log "$1"/etc/machine-id; : > "$1/etc/machine-id"' \
-  testing "$rfs" "$mirror"
+  testing "$rfs" "${suites[@]}"
 "$root/rootfs/mmdebstrap.sh" --chown-to-caller "$rfs"
 
 # Image overlay (defaults, /usr/lib/burrow); grows with burrow-guest in M3.
