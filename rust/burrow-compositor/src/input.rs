@@ -2,7 +2,7 @@
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, TouchSlot};
 use smithay::input::keyboard::FilterResult;
-use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
+use smithay::input::pointer::{AxisFrame, ButtonEvent, CursorImageStatus, MotionEvent};
 use smithay::input::touch::{DownEvent, MotionEvent as TouchMotionEvent, UpEvent};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 
@@ -34,6 +34,11 @@ impl Compositor {
             serial: SERIAL_COUNTER.next_serial(),
             time,
         };
+        if focus.is_none() && !matches!(self.state.cursor, CursorImageStatus::Named(_)) {
+            // Over no client: the host's own arrow, not the last client's cursor.
+            self.state.cursor = CursorImageStatus::default_named();
+            self.state.cursor_dirty = true;
+        }
         pointer.motion(&mut self.state, focus, &event);
         pointer.frame(&mut self.state);
         let _ = self.flush();

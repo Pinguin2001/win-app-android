@@ -12,6 +12,7 @@ use smithay::delegate_seat;
 use smithay::delegate_shm;
 use smithay::delegate_viewporter;
 use smithay::delegate_xdg_shell;
+use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
@@ -76,6 +77,12 @@ pub struct State {
     pub(crate) focus_on_map: Option<WlSurface>,
     /// Presentation feedback of the commits in the last rendered frame.
     pub(crate) pending_feedback: Vec<PresentationFeedbackCallback>,
+    /// What the client under the pointer asked the pointer to look like.
+    pub(crate) cursor: CursorImageStatus,
+    /// The cursor (or its surface's content, or the scale) changed since the host last took it.
+    pub(crate) cursor_dirty: bool,
+    /// Key repeat delay (ms) and rate (keys/s) for keyboards created later.
+    pub(crate) repeat: (i32, i32),
 }
 
 impl State {
@@ -87,6 +94,7 @@ impl State {
     /// Applies a new output size and scale, and reconfigures every surface for it.
     pub(crate) fn set_output(&mut self, physical: Size<i32, Physical>, scale: f64) {
         self.physical_size = physical;
+        self.cursor_dirty |= self.scale != scale;
         self.scale = scale;
         // Truncate, so logical × scale never exceeds the physical size (§6.6 Scale).
         self.logical_size = (
@@ -170,6 +178,9 @@ impl CompositorHandler for State {
         // Tracks buffer, damage, viewport and scale per surface (RendererSurfaceState).
         on_commit_buffer_handler::<Self>(surface);
         self.dirty = true;
+        if matches!(&self.cursor, CursorImageStatus::Surface(s) if s == surface) {
+            self.cursor_dirty = true;
+        }
         if self.focus_on_map.as_ref() == Some(surface) && is_mapped(surface) {
             self.focus_on_map = None;
             if let Some(kbd) = self.seat.get_keyboard() {
@@ -256,6 +267,13 @@ impl SeatHandler for State {
 
     fn seat_state(&mut self) -> &mut SeatState<Self> {
         &mut self.seat_state
+    }
+
+    fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        self.cursor = image;
+        self.cursor_dirty = true;
+        // A cursor surface needs frame callbacks like any other.
+        self.dirty = true;
     }
 }
 

@@ -8,7 +8,7 @@ pub mod presenter;
 use std::io;
 use std::path::Path;
 
-use burrow_compositor::{Compositor, Config, ScrollSource};
+use burrow_compositor::{Compositor, Config, Cursor, ScrollSource};
 pub use presenter::HeadlessPresenter;
 
 /// The compositor plus the headless presenter.
@@ -16,6 +16,8 @@ pub struct Devhost {
     pub compositor: Compositor,
     pub presenter: HeadlessPresenter,
     pub quit: bool,
+    /// The pointer's look as of the last `cursor` command.
+    pub cursor: Cursor,
 }
 
 impl Devhost {
@@ -24,6 +26,7 @@ impl Devhost {
             compositor: Compositor::new(config)?,
             presenter: HeadlessPresenter::default(),
             quit: false,
+            cursor: Cursor::Named("default"),
         })
     }
 
@@ -51,7 +54,7 @@ impl Devhost {
     /// Commands (positions in physical pixels):
     /// `screenshot PATH`, `motion X Y`, `button CODE 0|1`, `axis DX DY`, `key EVDEV 0|1`,
     /// `touch-down ID X Y`, `touch-motion ID X Y`, `touch-up ID`, `touch-frame`,
-    /// `resize W H [SCALE]`, `layers`, `stats`, `quit`.
+    /// `resize W H [SCALE]`, `layout XKB-LAYOUT [VARIANT]`, `cursor`, `layers`, `stats`, `quit`.
     pub fn command(&mut self, line: &str) -> String {
         match self.try_command(line) {
             Ok(reply) => reply,
@@ -102,6 +105,23 @@ impl Devhost {
                     })
                     .collect();
                 return Ok(format!("ok {}", layers.join(" ")));
+            }
+            "layout" => {
+                let layout = words.get(1).ok_or("missing layout")?;
+                c.set_keyboard_layout(layout, words.get(2).copied().unwrap_or(""))?;
+            }
+            "cursor" => {
+                if let Some(cursor) = c.take_cursor() {
+                    self.cursor = cursor;
+                }
+                return Ok(match &self.cursor {
+                    Cursor::Hidden => "ok hidden".into(),
+                    Cursor::Named(name) => format!("ok named {name}"),
+                    Cursor::Image(i) => format!(
+                        "ok image {}x{} size={}x{} hotspot={},{}",
+                        i.width, i.height, i.size.0, i.size.1, i.hotspot.0, i.hotspot.1
+                    ),
+                });
             }
             "stats" => {
                 let s = c.stats();

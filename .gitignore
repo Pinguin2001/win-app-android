@@ -12,3 +12,4 @@ rust/target/
 # generated app artifacts (native/build-app-natives.sh)
 android/native/src/main/jniLibs/
 android/app/src/debug/assets/
+android/native/src/main/assets/

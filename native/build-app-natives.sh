@@ -16,6 +16,8 @@ mkdir -p "$jni/arm64-v8a" "$assets"
 
 # libxkbcommon (static) for the host compositor, linked into libburrow_host.so.
 "$root/native/build-xkbcommon-android.sh"
+# XKB keyboard data, packaged as assets/xkb (XKB_CONFIG_ROOT at run time).
+"$root/native/build-xkb-data.sh"
 (cd "$root/rust" && cargo ndk -t arm64-v8a -P 35 -o "$jni" build --release -p burrow-android)
 # burrow-bench for Android itself (bionic), named lib*.so so it may be executed: the native
 # baseline next to the guest build that runs under proot (placement bench, SPEC §7).

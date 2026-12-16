@@ -11,6 +11,7 @@
 //!    is on screen (or at vsync when nothing changed).
 //! 3. Feed input through the `pointer_*`, `key` and `touch_*` methods (physical pixels).
 
+mod cursor;
 mod input;
 mod scene;
 mod shm;
@@ -24,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use smithay::input::SeatState;
 use smithay::input::keyboard::XkbConfig;
+use smithay::input::pointer::CursorImageStatus;
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::wayland_server::protocol::wl_shm;
 use smithay::reexports::wayland_server::{Display, ListeningSocket};
@@ -37,6 +39,7 @@ use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
 use smithay::wayland::viewporter::ViewporterState;
 
+pub use cursor::{Cursor, CursorImage, MAX_CURSOR_SIZE};
 pub use input::ScrollSource;
 pub use scene::{Layer, LayerId, Presenter, ShmContent};
 pub use smithay::reexports::wayland_server::protocol::wl_shm::Format as ShmFormat;
@@ -174,6 +177,9 @@ impl Compositor {
             retry: false,
             focus_on_map: None,
             pending_feedback: Vec::new(),
+            cursor: CursorImageStatus::default_named(),
+            cursor_dirty: true,
+            repeat: config.repeat,
         };
         let mut compositor = Self {
             display,
@@ -272,9 +278,60 @@ impl Compositor {
         let time = time.unwrap_or(now);
         self.seq += 1;
         scene::frame_done(&mut self.state, time, self.refresh, self.seq);
+        cursor::frame_done(&self.state.cursor, time.as_millis() as u32);
         // A layer the presenter could not take yet needs another frame.
         self.state.dirty = std::mem::take(&mut self.state.retry);
         let _ = self.display.flush_clients();
+    }
+
+    /// The pointer's new look, if it changed since the last call: a client set another cursor,
+    /// redrew its cursor surface, or the scale changed.
+    pub fn take_cursor(&mut self) -> Option<Cursor> {
+        if !std::mem::take(&mut self.state.cursor_dirty) {
+            return None;
+        }
+        Some(cursor::resolve(&self.state.cursor, self.state.scale))
+    }
+
+    /// Where the pointer is, in physical pixels.
+    pub fn pointer_location(&self) -> (f64, f64) {
+        let p = self
+            .state
+            .seat
+            .get_pointer()
+            .map(|p| p.current_location())
+            .unwrap_or_default();
+        (p.x * self.state.scale, p.y * self.state.scale)
+    }
+
+    /// Switches the keyboard to another XKB layout (`de`, `us`, …) and variant; clients get
+    /// the new keymap. Creates the keyboard if XKB data was missing at start.
+    pub fn set_keyboard_layout(&mut self, layout: &str, variant: &str) -> Result<(), String> {
+        let xkb = XkbConfig {
+            layout,
+            variant,
+            ..XkbConfig::default()
+        };
+        match self.state.seat.get_keyboard() {
+            Some(kbd) => kbd
+                .set_xkb_config(&mut self.state, xkb)
+                .map_err(|e| format!("keymap {layout}({variant}): {e:?}")),
+            None => {
+                let (delay, rate) = self.state.repeat;
+                self.state
+                    .seat
+                    .add_keyboard(xkb, delay, rate)
+                    .map(|_| ())
+                    .map_err(|e| format!("keyboard {layout}({variant}): {e:?}"))
+            }
+        }?;
+        let _ = self.flush();
+        Ok(())
+    }
+
+    /// Whether the seat has a keyboard (XKB data was found).
+    pub fn has_keyboard(&self) -> bool {
+        self.state.seat.get_keyboard().is_some()
     }
 
     /// Counters since start.

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Tiny arm64 test rootfs for the instrumented test and the M1 "hello" (SPEC §10.3):
 # glibc, bash, dash, busybox applets, and Burrow's guest test binaries in /opt/burrow-tests
-# (sigsys-probe, exec-probe, burrow-bench); for the host compositor (M2) foot and
-# weston-simple-shm. weston-simple-shm is taken alone from the weston package (it only needs
-# libwayland-client): weston's full closure (Mesa, LLVM, …) would make this image ~150 MB.
+# (sigsys-probe, exec-probe, burrow-bench); for the host compositor (M2) foot,
+# weston-simple-shm, a cursor theme and the Compose tables. weston-simple-shm is taken alone
+# from the weston package (it only needs libwayland-client): weston's full closure (Mesa,
+# LLVM, …) would make this image ~150 MB.
 #
 # Built with mmdebstrap's "extract" variant from a pinned snapshot of Debian testing
 # (ADR-0003): packages are only unpacked, no maintainer script runs, so no qemu is needed.
@@ -47,7 +48,7 @@ cp "$root/rust/target/$rust_target/release/burrow-bench" "$gen/"
 
 rfs="$work/rootfs"
 "$root/rootfs/mmdebstrap.sh" --quiet --variant=extract --architectures="$arch" \
-  --include=base-files,libc6,libgcc-s1,bash,dash,busybox,foot,fonts-dejavu-core,libwayland-client0 \
+  --include=base-files,libc6,libgcc-s1,bash,dash,busybox,foot,fonts-dejavu-core,libwayland-client0,dmz-cursor-theme \
   --keyring="$("$root/rootfs/keyring.sh")" \
   --aptopt='Acquire::Check-Valid-Until "false"' --skip=cleanup/apt/lists \
   testing "$rfs" "$mirror"
@@ -58,16 +59,24 @@ rfs="$work/rootfs"
 # weston-simple-shm (needs only libwayland-client) and the C.UTF-8 locale from libc-bin
 # (LANG=C.UTF-8 in every guest command; foot refuses to start without a UTF-8 locale).
 deb_field() { awk -v RS= -v p="$2" -v f="$3" '$0 ~ "(^|\n)Package: " p "\n" { n = split($0, l, "\n"); for (i = 1; i <= n; i++) if (l[i] ~ "^" f ": ") { sub("^" f ": ", "", l[i]); print l[i] } }' "$1"; }
-extract_from_deb() { # package path-in-package
-  local pkgs file sha
+extract_from_deb() { # package path-in-package...
+  local pkgs file sha pkg="$1"; shift
   pkgs="$(ls "$rfs"/var/lib/apt/lists/*_main_binary-"$arch"_Packages)"
-  file="$(deb_field "$pkgs" "$1" Filename)"; sha="$(deb_field "$pkgs" "$1" SHA256)"
-  curl -sSfL -o "$work/$1.deb" "$mirror/$file"
-  echo "$sha  $work/$1.deb" | sha256sum -c --quiet
-  dpkg-deb --fsys-tarfile "$work/$1.deb" | tar -x -C "$rfs" "$2"
+  file="$(deb_field "$pkgs" "$pkg" Filename)"; sha="$(deb_field "$pkgs" "$pkg" SHA256)"
+  curl -sSfL -o "$work/$pkg.deb" "$mirror/$file"
+  echo "$sha  $work/$pkg.deb" | sha256sum -c --quiet
+  dpkg-deb --fsys-tarfile "$work/$pkg.deb" | tar -x -C "$rfs" "$@"
 }
 extract_from_deb weston ./usr/bin/weston-simple-shm
 extract_from_deb libc-bin ./usr/lib/locale/C.utf8
+# XKB Compose tables for dead keys (foot maps C.UTF-8 to en_US.UTF-8 through these files).
+extract_from_deb libx11-data ./usr/share/X11/locale/compose.dir ./usr/share/X11/locale/locale.alias \
+  ./usr/share/X11/locale/locale.dir ./usr/share/X11/locale/en_US.UTF-8
+# The cursor theme clients load as "default" (update-alternatives did not run): exercises the
+# client cursor surface → PointerIcon path on device.
+rm -rf "$rfs/usr/share/icons/DMZ-Black"
+mkdir -p "$rfs/usr/share/icons/default"
+printf '[Icon Theme]\nInherits=DMZ-White\n' > "$rfs/usr/share/icons/default/index.theme"
 
 # busybox applets the probes and the M1 hello use (no maintainer script ran to install them).
 # /usr/bin/env is required: proot runs every guest command through `env -i`.

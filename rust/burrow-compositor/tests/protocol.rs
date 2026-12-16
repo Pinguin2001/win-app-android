@@ -13,7 +13,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use burrow_compositor::{
-    BufferCoords, Compositor, Config, Layer, Physical, Presenter, Rectangle, ShmContent, Size,
+    BufferCoords, Compositor, Config, Cursor, Layer, Physical, Presenter, Rectangle, ShmContent,
+    Size,
 };
 use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
@@ -155,8 +156,10 @@ struct App {
     frame_done: u32,
     released: u32,
     pointer_enter: Option<(f64, f64)>,
+    pointer_serial: Option<u32>,
     keys: Vec<(u32, bool)>,
     keymap_size: u32,
+    keymaps: u32,
     seat_caps: Option<wl_seat::Capability>,
 }
 
@@ -309,12 +312,14 @@ impl Dispatch<wl_pointer::WlPointer, ()> for App {
         _: &QueueHandle<Self>,
     ) {
         if let wl_pointer::Event::Enter {
+            serial,
             surface_x,
             surface_y,
             ..
         } = event
         {
             app.pointer_enter = Some((surface_x, surface_y));
+            app.pointer_serial = Some(serial);
         }
     }
 }
@@ -329,7 +334,10 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for App {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_keyboard::Event::Keymap { size, .. } => app.keymap_size = size,
+            wl_keyboard::Event::Keymap { size, .. } => {
+                app.keymap_size = size;
+                app.keymaps += 1;
+            }
             wl_keyboard::Event::Key { key, state, .. } => app
                 .keys
                 .push((key, state == WEnum::Value(wl_keyboard::KeyState::Pressed))),
@@ -691,5 +699,91 @@ fn pointer_and_keyboard_reach_the_mapped_toplevel() {
         client.wait(|a| a.keys.len() == 2);
         assert_eq!(client.app.keys, vec![(30, true), (30, false)]);
     }
+    drop(client.conn);
+}
+
+#[test]
+fn cursor_surface_reaches_the_host_at_physical_size() {
+    let server = Server::start((1280, 800), 2.0);
+    let mut client = Client::connect(&server);
+    let seat: wl_seat::WlSeat = client.bind(9);
+    let pointer = seat.get_pointer(&client.qh, ());
+    let (surface, _xdg) = toplevel(&mut client);
+    let buffer = shm_buffer(&client, 640, 400, [1, 2, 3, 0]);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.commit();
+    client.roundtrip();
+    server.vsync();
+    // Before any client cursor: the host's arrow.
+    assert_eq!(
+        server.run(|c, _| c.take_cursor()),
+        Some(Cursor::Named("default"))
+    );
+    assert_eq!(server.run(|c, _| c.take_cursor()), None);
+
+    server.run(|c, _| c.pointer_motion(300.0, 100.0, 1));
+    client.wait(|a| a.pointer_serial.is_some());
+    assert_eq!(server.run(|c, _| c.pointer_location()), (300.0, 100.0));
+
+    let compositor: wl_compositor::WlCompositor = client.bind(6);
+    let cursor = compositor.create_surface(&client.qh, ());
+    let image = shm_buffer(&client, 16, 16, [1, 2, 3, 0]);
+    cursor.attach(Some(&image), 0, 0);
+    cursor.commit();
+    pointer.set_cursor(client.app.pointer_serial.unwrap(), Some(&cursor), 4, 5);
+    client.roundtrip();
+    let Some(Cursor::Image(img)) = server.run(|c, _| c.take_cursor()) else {
+        panic!("no cursor image");
+    };
+    assert_eq!((img.width, img.height), (16, 16));
+    // 16 logical at scale 2, hotspot (4, 5) logical.
+    assert_eq!(img.size, (32, 32));
+    assert_eq!(img.hotspot, (8, 10));
+    assert_eq!(&img.rgba[..4], &[3, 2, 1, 255]);
+
+    // A redraw of the cursor surface is a new image.
+    let red = shm_buffer(&client, 16, 16, [0, 0, 255, 0]);
+    cursor.attach(Some(&red), 0, 0);
+    cursor.commit();
+    client.roundtrip();
+    let Some(Cursor::Image(img)) = server.run(|c, _| c.take_cursor()) else {
+        panic!("no redrawn cursor");
+    };
+    assert_eq!(&img.rgba[..4], &[255, 0, 0, 255]);
+
+    pointer.set_cursor(client.app.pointer_serial.unwrap(), None, 0, 0);
+    client.roundtrip();
+    assert_eq!(server.run(|c, _| c.take_cursor()), Some(Cursor::Hidden));
+    drop(client.conn);
+}
+
+#[test]
+fn keyboard_layout_switch_sends_a_new_keymap() {
+    let server = Server::start((1280, 800), 1.0);
+    let mut client = Client::connect(&server);
+    let seat: wl_seat::WlSeat = client.bind(9);
+    client.wait(|a| a.seat_caps.is_some());
+    if !client
+        .app
+        .seat_caps
+        .unwrap()
+        .contains(wl_seat::Capability::Keyboard)
+    {
+        eprintln!("no XKB data on this host: skipped");
+        return;
+    }
+    let _keyboard = seat.get_keyboard(&client.qh, ());
+    client.wait(|a| a.keymaps == 1);
+    let us = client.app.keymap_size;
+    server
+        .run(|c, _| c.set_keyboard_layout("de", ""))
+        .expect("de keymap");
+    client.wait(|a| a.keymaps == 2);
+    assert_ne!(client.app.keymap_size, us);
+    assert!(
+        server
+            .run(|c, _| c.set_keyboard_layout("no-such-layout", ""))
+            .is_err()
+    );
     drop(client.conn);
 }

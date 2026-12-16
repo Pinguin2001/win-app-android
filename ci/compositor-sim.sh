@@ -4,7 +4,9 @@
 # Android-equivalent seccomp filter, the ART signal mask) and connect to the host compositor
 # (burrow-devhost) through `/run/wayland-0`, the app-private run directory bound into the guest.
 #  1. weston-simple-shm renders and animates (screenshot through the control socket);
-#  2. foot receives typed text ("abc" + Enter) and writes it to /tmp in the guest.
+#  2. foot receives typed text and writes it to /tmp in the guest: evdev keys a b y Enter
+#     give "abz" once the host switched to the German layout (QWERTZ, SPEC §6.8);
+#  3. foot's cursor (DMZ-White from the test rootfs) reaches the host as an image.
 # Exits non-zero if either fails or a process dies of SIGSYS.
 # Needs what ci/proot-hello-sim.sh needs (docker for the test rootfs) plus libxkbcommon-dev.
 set -euo pipefail
@@ -92,14 +94,21 @@ f_before="$(stat layer_updates)"
 # 2. foot with typed input
 rm -f "$files/tmp/typed"
 guest 25 foot foot -o font=monospace:size=12 sh -c 'read x; printf %s "$x" > /tmp/typed; sleep 2'
-r=fail
+r=fail; cursor_ok=fail; cursor_desc=""
+cursor_is_image() { cmd cursor | grep -q '^ok image'; }
 if wait_for 20 "foot mapped" at_least toplevels 1 && wait_for 10 "foot drew" at_least layer_updates $((f_before + 1)); then
   sleep 1
-  for k in 30 48 46 28; do cmd "key $k 1" >/dev/null; cmd "key $k 0" >/dev/null; done
-  wait_for 10 "typed text" test -s "$files/tmp/typed" && [ "$(cat "$files/tmp/typed")" = abc ] && r=ok
+  # 3. The pointer over foot: foot loads its cursor theme and sets a cursor surface.
+  cmd "motion 400 300" >/dev/null
+  wait_for 5 "cursor image" cursor_is_image && cursor_ok=ok
+  cursor_desc="$(cmd cursor)"
+  cmd "layout de" >/dev/null
+  for k in 30 48 21 28; do cmd "key $k 1" >/dev/null; cmd "key $k 0" >/dev/null; done
+  wait_for 10 "typed text" test -s "$files/tmp/typed" && [ "$(cat "$files/tmp/typed")" = abz ] && r=ok
   cmd "screenshot $b/foot.png" >/dev/null || true
 fi
-verdict "$r" foot "(typed: '$(cat "$files/tmp/typed" 2>/dev/null)', screenshot $b/foot.png)"
+verdict "$r" foot "(typed with de layout: '$(cat "$files/tmp/typed" 2>/dev/null)', screenshot $b/foot.png)"
+verdict "$cursor_ok" foot "cursor (${cursor_desc#ok })"
 wait "$guest_pid" || true
 cmd quit >/dev/null || true
 wait "$host_pid" || true

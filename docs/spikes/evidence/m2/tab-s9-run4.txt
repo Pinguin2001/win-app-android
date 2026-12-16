@@ -45,3 +45,9 @@ with "IOException: Stream closed" x20).
 
 foot warnings (non-fatal): no XKB Compose file for C.UTF-8 (dead keys); no primary selection,
 xdg-activation, cursor-shape, text-input, xdg-decoration (expected at this step).
+
+## Run 5 (d282a13, reader fix + looper wake fix)
+Back from foot to Home: no crash. App log ends:
+R exec [direct, root]: foot
+G ... (same foot warnings as run 4)
+R wayland foot: stopped
