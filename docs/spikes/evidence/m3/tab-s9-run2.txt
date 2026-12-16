@@ -1,0 +1,20 @@
+M3 run 2, Galaxy Tab S9+ (kernel 5.15.197-android13, 8 CPUs), image dev-1e5a4bb75074. Home → Diagnose KWin.
+Owner's paste, condensed:
+
+desktop: phantom-process monitor default (on)
+diag: Linux 5.15.197-android13-8-34491669-abX810XXU6FZK2 aarch64, 8 CPUs, uid 1000, 8 in cpuinfo
+diag: open files 32768, 6 processes visible
+burrow-sigsys: set_robust_list in … (one per program; nothing else trapped, also none in kwin_wayland)
+Failed to gain real time thread priority … (kwin_wayland main)
+qt.qpa.plugin: Successfully loaded Qt platform plugin "wayland-org.kde.kwin.qpa"
+qt.qpa.theme: Successfully created platform theme "generic" via createPlatformTheme
+qt.qpa.fonts: default fonts: system QFont(Sans Serif,9,…) fixed QFont(monospace,9,…)
+kwin_watchdog: Watchdog: disabled, not running on a systemd environment …
+diag: kwin_wayland exit status 139 = killed by signal 11 (SEGV)          (~0.5 s after start)
+diag: kwin_wayland --version exit 0
+
+Logcat: no phantom-process kill of a Burrow process (only "remove task" / "deletePackageX").
+Reading: KWin itself segfaults during QApplication construction (after the QPA plugin, theme
+and the watchdog startup function; before KCrash::initialize, hence no KCrash report). Not a
+kill by Android and not a SIGSYS trap. Run 3 preloads a crash reporter (tests/diag/burrow-segv.c)
+into kwin_wayland for the faulting pc and a backtrace.

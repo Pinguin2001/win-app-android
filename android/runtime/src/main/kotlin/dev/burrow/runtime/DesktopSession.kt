@@ -48,6 +48,9 @@ object DesktopSession {
     const val GUEST_RUNTIME_DIR = "/run/user/1000"
     const val SOCKET_NAME = "burrow-0"
     const val SESSION_START = "/usr/lib/burrow/session-start"
+    /** Debug APK asset: the crash reporter the diagnosis preloads into kwin_wayland. */
+    const val SEGV_ASSET = "burrow-segv-arm64.so"
+    const val SEGV_GUEST = "usr/local/lib/burrow-segv.so"
 
     /**
      * Debug builds (M3 run 2): starts kwin_wayland alone, the way the session's wrapper does,
@@ -61,7 +64,8 @@ object DesktopSession {
         echo "diag: $(uname -srm), $(nproc) CPUs, uid $(id -u), $(grep -c ^processor /proc/cpuinfo 2>/dev/null) in cpuinfo"
         echo "diag: open files $(ulimit -n), $(ls /proc | grep -c '^[0-9]') processes visible"
         dbus-run-session -- sh -c '
-          kwin_wayland --socket diag-0 --no-lockscreen 2>&1 & p=${'$'}!
+          pre=; [ -r /usr/local/lib/burrow-segv.so ] && pre=/usr/local/lib/burrow-segv.so && echo "diag: crash reporter preloaded"
+          LD_PRELOAD=${'$'}pre kwin_wayland --socket diag-0 --no-lockscreen 2>&1 & p=${'$'}!
           for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; kill -0 ${'$'}p 2>/dev/null || break; done
           if kill -0 ${'$'}p 2>/dev/null; then echo "diag: kwin_wayland still running after 10 s (good)"; kill ${'$'}p; fi
           wait ${'$'}p; rc=${'$'}?

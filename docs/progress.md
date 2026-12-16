@@ -125,7 +125,7 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
 
 **Acceptance (SPEC §11)**
 - [x] §10.2 steps 1–4 pass in CI. **Local: PASS** ([log](spikes/evidence/m3/devhost-plasma-test.txt), [panel](spikes/evidence/m3/devhost-desktop.jpg), [Kickoff open](spikes/evidence/m3/devhost-launcher.jpg)): SessionReady 1.0 s after start, panel border detected, a click on the launcher opens Kickoff, logout gives `SessionExited 0`. **CI: PASS** (`integration` [run 49815775046](https://github.com/Pinguin2001/win-app-android/actions/runs/49815775046) and on d183b44, SessionReady 1.0 s; the image builds in the job when its cache is cold).
-- [ ] ⧗ On both devices, the panel appears (cold-start time with the `burrow-bench` phase split). **Tab S9 run 1: no panel**: kwin_wayland dies ~0.4 s after start ([log](spikes/evidence/m3/tab-s9-run1.txt)). Run 2 diagnoses it.
+- [ ] ⧗ On both devices, the panel appears (cold-start time with the `burrow-bench` phase split). **Tab S9 run 1: no panel**: kwin_wayland dies ~0.4 s after start ([log](spikes/evidence/m3/tab-s9-run1.txt)). Run 2: `kwin_wayland` dies of SIGSEGV during Qt application setup ([log](spikes/evidence/m3/tab-s9-run2.txt)); run 3 gets its backtrace.
 - [ ] ⧗ Konsole, Dolphin, System Settings and an Xwayland app work.
 - [ ] ⧗ A scrolling Konsole goes onto an overlay layer; KWin steady CPU with overlays on and off.
 - [ ] ⧗ `apt install` of a new package works.
@@ -136,6 +136,12 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M3 run 3: KWin crash backtrace (Tab S9)
+**Run 2 result** ([log](spikes/evidence/m3/tab-s9-run2.txt)): `kwin_wayland` dies of **SIGSEGV** ~0.5 s after start. That happens during Qt application setup, after the QPA plugin loaded and before KWin's crash handler exists. It is not a phantom-process kill (none in logcat) and not a SIGSYS trap.
+1. Install `build/apk/burrow-m3-run3-debug.apk` over run 2 (the image stays).
+2. Home → **Diagnose KWin**; wait ~10 s; Back.
+3. Share logs. Wanted: `diag: crash reporter preloaded` and every `burrow-segv:` line (signal, fault address, `pc`/`lr` as `library+offset`, backtrace).
 
 ### M3 run 2: KWin diagnosis (Tab S9)
 **Run 1 result** ([log](spikes/evidence/m3/tab-s9-run1.txt)): the image installed fine (10 s), and the agent connected 1.3 s after start. But kwin_wayland died ~0.4 s after each start: 11 starts in 4 s, then the session logged out cleanly, with no panel. It dies before KWin's crash handler is installed, so the log has no reason.

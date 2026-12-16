@@ -211,6 +211,7 @@ class BurrowRuntime private constructor(private val app: Context) {
             return@launchJob false to "no Plasma in the installed image"
         }
         val strategy = selectStrategy()
+        if (diagnose) installCrashReporter(rootfs)
         paths.userRun.mkdirs()
         paths.userRun.setReadable(false, false); paths.userRun.setReadable(true, true)
         paths.userRun.setExecutable(false, false); paths.userRun.setExecutable(true, true)
@@ -248,6 +249,17 @@ class BurrowRuntime private constructor(private val app: Context) {
             BurrowSession.close(fakeProc)
             BurrowSession.close(agent)
         }
+    }
+
+    /** Debug builds: copies the crash reporter into the rootfs (read-only, as strategy A needs). */
+    private fun installCrashReporter(rootfs: File) {
+        val target = File(rootfs, DesktopSession.SEGV_GUEST)
+        runCatching {
+            target.parentFile?.mkdirs()
+            target.delete()
+            app.assets.open(DesktopSession.SEGV_ASSET).use { input -> target.outputStream().use { input.copyTo(it) } }
+            target.setReadOnly()
+        }.onFailure { logs.append(LogSource.RUNTIME, "diag: no crash reporter in this build: $it") }
     }
 
     /** The phantom-process limit (SPEC §6.3): "on", "off" (disabled by the user) or "default". */
