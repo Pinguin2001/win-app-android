@@ -7,8 +7,12 @@
 //! then releases the frame callbacks. While no display surface is attached nothing is
 //! rendered and no frame callbacks go out, so clients idle (§6.6).
 //!
-//! MVP note: the damage copy runs on this thread, not on a separate presenter thread yet
-//! (see docs/progress.md, M2).
+//! Frames are timed: present fences give `wp_presentation_feedback` its real timestamps,
+//! an ADPF session gets each frame's work duration, layers vote their content's frame rate,
+//! and the per-frame numbers are logged every few seconds ([`FrameStats`]).
+//!
+//! The damage copy runs on this thread, not on a separate presenter thread: that hop is only
+//! added if the logged copy times show it is needed (CLAUDE.md rule 6; docs/progress.md, M2).
 #![allow(unsafe_code)]
 
 use std::cell::Cell;
@@ -16,14 +20,14 @@ use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
 use std::fs::File;
 use std::io::Write;
-use std::os::fd::{AsRawFd, IntoRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, IntoRawFd, OwnedFd};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use burrow_compositor::{Compositor, Config, Cursor};
+use burrow_compositor::{Compositor, Config, Cursor, FrameId};
 use jni::EnvUnowned;
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{Global, JByteBuffer, JClass, JObject, JString};
@@ -32,7 +36,8 @@ use jni::sys::{jboolean, jfloat, jint, jlong};
 use crate::cursor_wire::{CURSOR_HEADER, CURSOR_NONE, encode_cursor};
 use crate::input::{self, PointerUpdate, RECORD, RING_BYTES, RingMemory};
 use crate::ndk::{self, NativeWindow};
-use crate::presenter::{AndroidPresenter, Shared};
+use crate::pacing::{FrameStats, thermal_cap};
+use crate::presenter::{AndroidPresenter, Present, Shared};
 
 /// Requests from the UI thread.
 enum Cmd {
@@ -156,6 +161,114 @@ unsafe extern "C" fn on_vsync(
 }
 
 const IDENT_WAYLAND: c_int = 1;
+const IDENT_FENCE: c_int = 2;
+/// Frames whose present time is still awaited; older ones are given up (a lost callback).
+const MAX_TIMED: usize = 16;
+/// How often the thermal headroom is read (the service answers at most once a second).
+const THERMAL_PERIOD_NS: u64 = 2_000_000_000;
+
+/// A submitted frame waiting for its present time.
+struct Timed {
+    feedback: Option<FrameId>,
+    /// When the work for it started (the vsync wake).
+    start_ns: u64,
+    /// The Choreographer's expected present time.
+    expected_ns: u64,
+}
+
+/// Present-time bookkeeping between `apply` and the present fence.
+#[derive(Default)]
+struct Timing {
+    frames: HashMap<u64, Timed>,
+    /// Present fences not signalled yet, by transaction, registered with the looper.
+    fences: Vec<(u64, OwnedFd)>,
+    stats: FrameStats,
+    refresh_ns: u64,
+}
+
+impl Timing {
+    fn submitted(&mut self, compositor: &mut Compositor, seq: u64, timed: Timed) {
+        self.frames.insert(seq, timed);
+        while self.frames.len() > MAX_TIMED {
+            let Some(&oldest) = self.frames.keys().min() else {
+                break;
+            };
+            if let Some(f) = self.frames.remove(&oldest).and_then(|t| t.feedback) {
+                compositor.discarded(f);
+            }
+        }
+    }
+
+    /// A transaction completed: its present time is known, or must be waited for.
+    fn completed(
+        &mut self,
+        compositor: &mut Compositor,
+        looper: *mut ndk::ALooper,
+        seq: u64,
+        present: Present,
+    ) {
+        match present {
+            Present::At(ns) => self.presented(compositor, seq, Some(ns)),
+            Present::Unknown => self.presented(compositor, seq, None),
+            Present::Pending(fd) => {
+                // SAFETY: the fd stays open while it is in `fences`; removed before it closes.
+                unsafe {
+                    ndk::ALooper_addFd(
+                        looper,
+                        fd.as_raw_fd(),
+                        IDENT_FENCE,
+                        ndk::ALOOPER_EVENT_INPUT,
+                        std::ptr::null(),
+                        std::ptr::null_mut(),
+                    )
+                };
+                self.fences.push((seq, fd));
+            }
+        }
+    }
+
+    /// Checks the waiting present fences (non-blocking).
+    fn poll_fences(&mut self, compositor: &mut Compositor, looper: *mut ndk::ALooper) {
+        let mut i = 0;
+        while i < self.fences.len() {
+            let state = ndk::fence_state(self.fences[i].1.as_fd());
+            if state == ndk::FenceState::Pending {
+                i += 1;
+                continue;
+            }
+            let (seq, fd) = self.fences.swap_remove(i);
+            // SAFETY: removing the fd added in `completed`, before it is closed.
+            unsafe { ndk::ALooper_removeFd(looper, fd.as_raw_fd()) };
+            let ns = match state {
+                ndk::FenceState::Signaled(ns) => Some(ns),
+                _ => None,
+            };
+            self.presented(compositor, seq, ns);
+        }
+    }
+
+    fn presented(&mut self, compositor: &mut Compositor, seq: u64, present_ns: Option<u64>) {
+        let Some(t) = self.frames.remove(&seq) else {
+            return;
+        };
+        let time = present_ns.unwrap_or(t.expected_ns);
+        if let Some(f) = t.feedback {
+            compositor.presented(f, Duration::from_nanos(time), present_ns.is_some());
+        }
+        let late = present_ns.is_some_and(|ns| ns > t.expected_ns + self.refresh_ns / 2);
+        self.stats
+            .presented(present_ns.map(|ns| ns.saturating_sub(t.start_ns)), late);
+    }
+
+    /// Drops every waiting fence (the looper is going away).
+    fn clear(&mut self, looper: *mut ndk::ALooper) {
+        for (_, fd) in self.fences.drain(..) {
+            // SAFETY: removing fds added in `completed`, before they are closed.
+            unsafe { ndk::ALooper_removeFd(looper, fd.as_raw_fd()) };
+        }
+        self.frames.clear();
+    }
+}
 /// At most this many transactions waiting for OnComplete before a frame is skipped.
 const MAX_IN_FLIGHT: usize = 2;
 
@@ -212,6 +325,29 @@ fn run(
     // The software cursor is shown while touch drives the pointer (touchpad mode).
     let mut software_cursor = false;
     let mut dropped = 0;
+    let refresh_ns = 1_000_000_000_000 / config.refresh_mhz.max(1000) as u64;
+    let mut timing = Timing {
+        refresh_ns,
+        ..Timing::default()
+    };
+    // ADPF: the per-frame work all runs on this thread (copies included, for now).
+    let hint = ndk::PerformanceHint::new(&[ndk::thread_id()], refresh_ns as i64);
+    let thermal = ndk::Thermal::new();
+    let mut thermal_checked = 0u64;
+    let mut rate_cap = None;
+    ndk::log(
+        ndk::ANDROID_LOG_INFO,
+        &format!(
+            "frame pacing: {:.1} Hz, ADPF {}, thermal {}",
+            1e9 / refresh_ns as f64,
+            if hint.is_some() { "on" } else { "unavailable" },
+            if thermal.is_some() {
+                "on"
+            } else {
+                "unavailable"
+            },
+        ),
+    );
     if !compositor.has_keyboard() {
         ndk::log(
             ndk::ANDROID_LOG_WARN,
@@ -234,6 +370,7 @@ fn run(
                 std::ptr::null_mut(),
             )
         };
+        let wake_ns = ndk::monotonic_ns();
 
         if let Err(e) = compositor.dispatch() {
             ndk::log(ndk::ANDROID_LOG_WARN, &format!("dispatch: {e}"));
@@ -293,17 +430,62 @@ fn run(
             .lock()
             .map(|mut q| q.drain(..).collect())
             .unwrap_or_default();
-        for c in done {
+        for mut c in done {
+            let present = std::mem::replace(&mut c.present, Present::Unknown);
+            let seq = c.seq;
             presenter.complete(c);
+            timing.completed(&mut compositor, looper, seq, present);
         }
+        timing.poll_fences(&mut compositor, looper);
 
         if let Some(v) = slot.vsync.take() {
             vsync_requested = false;
             if presenter.attached() && presenter.in_flight < MAX_IN_FLIGHT {
                 presenter.vsync_id = Some(v.id);
-                compositor.render(&mut presenter);
-                let present = Duration::from_nanos(v.expected_present_ns.max(0) as u64);
-                compositor.frame_done(Some(present));
+                presenter.copy_ns = 0;
+                let px_before = presenter.copied_px;
+                let submitted = compositor.render(&mut presenter);
+                let expected_ns = v.expected_present_ns.max(0) as u64;
+                let feedback = compositor.frame_done(Some(Duration::from_nanos(expected_ns)));
+                let end_ns = ndk::monotonic_ns();
+                if submitted {
+                    let work_ns = end_ns.saturating_sub(wake_ns);
+                    timing
+                        .stats
+                        .frame(work_ns, presenter.copy_ns, presenter.copied_px - px_before);
+                    if let Some(h) = &hint {
+                        h.report(wake_ns as i64, work_ns as i64);
+                    }
+                    let timed = Timed {
+                        feedback,
+                        start_ns: wake_ns,
+                        expected_ns,
+                    };
+                    timing.submitted(&mut compositor, presenter.seq(), timed);
+                } else if let Some(f) = feedback {
+                    // Nothing went to the display after all: the estimate is all there is.
+                    compositor.presented(f, Duration::from_nanos(expected_ns), false);
+                }
+                if let Some(line) = timing.stats.report(end_ns) {
+                    ndk::log(ndk::ANDROID_LOG_INFO, &line);
+                }
+                if let Some(th) = &thermal
+                    && end_ns.saturating_sub(thermal_checked) >= THERMAL_PERIOD_NS
+                {
+                    thermal_checked = end_ns;
+                    let headroom = th.headroom();
+                    let cap = thermal_cap(headroom, rate_cap);
+                    if cap != rate_cap {
+                        ndk::log(
+                            ndk::ANDROID_LOG_INFO,
+                            &format!("thermal headroom {headroom:?}: frame-rate cap {cap:?}"),
+                        );
+                        rate_cap = cap;
+                        presenter.set_rate_cap(cap);
+                    }
+                }
+            } else if presenter.attached() {
+                timing.stats.skipped();
             }
         }
         if presenter.attached() && compositor.needs_frame() && !vsync_requested {
@@ -315,6 +497,7 @@ fn run(
     }
 
     presenter.detach();
+    timing.clear(looper);
     for &fd in &fds {
         // SAFETY: removing the fds added above, before the compositor closes them.
         unsafe { ndk::ALooper_removeFd(looper, fd) };

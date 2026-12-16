@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::sync::{Arc, Mutex};
 
 use burrow_compositor::{
@@ -17,12 +17,25 @@ use crate::ndk::{
     self, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, ARect,
     ASurfaceTransactionStats, HardwareBuffer, NativeWindow, SurfaceControl, Transaction,
 };
+use crate::pacing::Cadence;
 use crate::swapchain::{Rect, Swapchain, copy_rects};
 
-/// A transaction the display finished with: release fences per surface control.
+/// A transaction the display finished with: release fences per surface control, and when it
+/// reached the screen.
 pub struct Completion {
     pub seq: u64,
     pub releases: Vec<(usize, Option<OwnedFd>)>,
+    pub present: Present,
+}
+
+/// When a transaction's frame reached the screen.
+pub enum Present {
+    /// The present fence signalled at this `CLOCK_MONOTONIC` time (ns).
+    At(u64),
+    /// The present fence has not signalled yet: wait for it.
+    Pending(OwnedFd),
+    /// No present fence (or a broken one): only the Choreographer estimate is known.
+    Unknown,
 }
 
 /// The compositor thread's looper, as other threads see it.
@@ -70,10 +83,20 @@ unsafe extern "C" fn on_complete(context: *mut c_void, stats: *mut ASurfaceTrans
     let ctx = unsafe { Box::from_raw(context.cast::<CompleteCtx>()) };
     // SAFETY: `stats` is valid for the duration of this callback.
     let releases = unsafe { ndk::release_fences(stats) };
+    // SAFETY: as above.
+    let present = match unsafe { ndk::present_fence(stats) } {
+        None => Present::Unknown,
+        Some(fd) => match ndk::fence_state(fd.as_fd()) {
+            ndk::FenceState::Signaled(ns) => Present::At(ns),
+            ndk::FenceState::Pending => Present::Pending(fd),
+            ndk::FenceState::Error => Present::Unknown,
+        },
+    };
     if let Ok(mut q) = ctx.shared.completions.lock() {
         q.push(Completion {
             seq: ctx.seq,
             releases,
+            present,
         });
     }
     ctx.shared.wake();
@@ -85,6 +108,8 @@ struct AndroidLayer {
     chain: Swapchain<HardwareBuffer, OwnedFd>,
     /// Geometry and z last sent for the current `sc`.
     sent: Option<(Layer, i32)>,
+    /// Content cadence, for the layer's frame-rate vote.
+    cadence: Cadence,
 }
 
 /// The host-drawn cursor (SPEC §6.8): shown only while touch drives the pointer (touchpad
@@ -132,6 +157,10 @@ pub struct AndroidPresenter {
     /// Transactions applied whose OnComplete has not arrived.
     pub in_flight: usize,
     pub copied_px: u64,
+    /// Time spent copying into AHBs since the host last took it.
+    pub copy_ns: u64,
+    /// Highest frame-rate vote (thermal cap).
+    rate_cap: Option<f32>,
     cursor: SoftCursor,
 }
 
@@ -152,6 +181,8 @@ impl AndroidPresenter {
             vsync_id: None,
             in_flight: 0,
             copied_px: 0,
+            copy_ns: 0,
+            rate_cap: None,
             cursor: SoftCursor::default(),
         }
     }
@@ -236,6 +267,21 @@ impl AndroidPresenter {
         }
         t.apply();
         c.applied = c.want;
+    }
+
+    /// The sequence number of the last transaction `end` applied.
+    pub fn seq(&self) -> u64 {
+        self.seq
+    }
+
+    /// Caps every layer's frame-rate vote (thermal pressure), or lifts the cap.
+    pub fn set_rate_cap(&mut self, cap: Option<f32>) {
+        if cap != self.rate_cap {
+            self.rate_cap = cap;
+            for l in self.layers.values_mut() {
+                l.cadence.reset_vote();
+            }
+        }
     }
 
     pub fn attached(&self) -> bool {
@@ -336,10 +382,12 @@ impl Presenter for AndroidPresenter {
             sc: None,
             chain: Swapchain::default(),
             sent: None,
+            cadence: Cadence::default(),
         });
         let fresh = l.sc.is_none();
         if fresh {
             l.sc = root.child(&format!("burrow-layer-{}", layer.id));
+            l.cadence.reset_vote();
         }
         let Some(sc) = &l.sc else { return false };
         if self.txn.is_none() {
@@ -379,10 +427,13 @@ impl Presenter for AndroidPresenter {
                     let region = a.region;
                     let lock_rect = bounds(&region);
                     let src_stride = c.stride as usize;
+                    let start = ndk::monotonic_ns();
                     let copied = a.buffer.write(a.fence, lock_rect, |dst| {
                         let dst_stride = a.buffer.stride as usize * 4;
                         copy_rects(c.data, src_stride, dst, dst_stride, size, &region, swap_rb)
                     });
+                    let now = ndk::monotonic_ns();
+                    self.copy_ns += now - start;
                     match copied {
                         None => taken = false,
                         Some(n) => {
@@ -390,6 +441,9 @@ impl Presenter for AndroidPresenter {
                             t.buffer(sc, a.buffer);
                             let damage: Vec<ARect> = c.damage.iter().map(arect).collect();
                             t.damage(sc, &damage);
+                            if let Some(hz) = l.cadence.update(now, self.rate_cap) {
+                                t.frame_rate(sc, hz);
+                            }
                             if l.chain.generation() != generation_before {
                                 l.sent = None; // new buffer size: resend the geometry
                             }
@@ -458,6 +512,16 @@ impl Presenter for AndroidPresenter {
                     self.ops += 1;
                 }
                 removed.push(l);
+            }
+        }
+        // Layers that stopped updating give up their frame-rate vote.
+        let now = ndk::monotonic_ns();
+        for l in self.layers.values_mut() {
+            if let (Some(sc), Some(t)) = (&l.sc, &self.txn)
+                && let Some(hz) = l.cadence.idle(now)
+            {
+                t.frame_rate(sc, hz);
+                self.ops += 1;
             }
         }
         if !self.root_shown

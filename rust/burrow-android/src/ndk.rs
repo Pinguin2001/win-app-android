@@ -2,7 +2,9 @@
 //! `ASurfaceTransaction`, `AHardwareBuffer`, `AChoreographer`, `ALooper`, `ANativeWindow`.
 //! Declarations follow the NDK headers of API 37 (`android/surface_control.h`,
 //! `android/hardware_buffer.h`, `android/choreographer.h`, `android/looper.h`,
-//! `android/native_window_jni.h`, `android/log.h`). All of them exist at minSdk 37 (ADR-0007).
+//! `android/native_window_jni.h`, `android/log.h`, `android/sync.h`,
+//! `android/performance_hint.h`, `android/thermal.h`). All of them exist at minSdk 37
+//! (ADR-0007).
 //!
 //! The safe wrappers below own their handles and release them on drop.
 #![allow(unsafe_code, non_camel_case_types, non_snake_case, dead_code)]
@@ -43,6 +45,43 @@ pub struct AChoreographerFrameCallbackData {
 pub struct ALooper {
     _p: [u8; 0],
 }
+#[repr(C)]
+pub struct APerformanceHintManager {
+    _p: [u8; 0],
+}
+#[repr(C)]
+pub struct APerformanceHintSession {
+    _p: [u8; 0],
+}
+#[repr(C)]
+pub struct AWorkDuration {
+    _p: [u8; 0],
+}
+#[repr(C)]
+pub struct AThermalManager {
+    _p: [u8; 0],
+}
+
+/// `struct sync_file_info` (`linux/sync_file.h`).
+#[repr(C)]
+pub struct sync_file_info {
+    pub name: [c_char; 32],
+    pub status: i32,
+    pub flags: u32,
+    pub num_fences: u32,
+    pub pad: u32,
+    pub sync_fence_info: u64,
+}
+
+/// `struct sync_fence_info` (`linux/sync_file.h`).
+#[repr(C)]
+pub struct sync_fence_info {
+    pub obj_name: [c_char; 32],
+    pub driver_name: [c_char; 32],
+    pub status: i32,
+    pub flags: u32,
+    pub timestamp_ns: u64,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -76,6 +115,9 @@ pub const ASURFACE_TRANSACTION_VISIBILITY_SHOW: i8 = 1;
 pub const ASURFACE_TRANSACTION_VISIBILITY_HIDE: i8 = 0;
 pub const ASURFACE_TRANSACTION_TRANSPARENCY_TRANSLUCENT: i8 = 1;
 pub const ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE: i8 = 2;
+
+pub const ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT: i8 = 0;
+pub const ANATIVEWINDOW_CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS: i8 = 0;
 
 pub const ALOOPER_PREPARE_ALLOW_NON_CALLBACKS: c_int = 1;
 pub const ALOOPER_EVENT_INPUT: c_int = 1;
@@ -168,6 +210,13 @@ unsafe extern "C" {
         count: u32,
     );
     pub fn ASurfaceTransaction_setFrameTimeline(t: *mut ASurfaceTransaction, vsync_id: i64);
+    pub fn ASurfaceTransaction_setFrameRateWithChangeStrategy(
+        t: *mut ASurfaceTransaction,
+        sc: *mut ASurfaceControl,
+        frame_rate: f32,
+        compatibility: i8,
+        change_strategy: i8,
+    );
 
     pub fn ASurfaceTransactionStats_getLatchTime(stats: *mut ASurfaceTransactionStats) -> i64;
     pub fn ASurfaceTransactionStats_getASurfaceControls(
@@ -176,6 +225,9 @@ unsafe extern "C" {
         size: *mut usize,
     );
     pub fn ASurfaceTransactionStats_releaseASurfaceControls(scs: *mut *mut ASurfaceControl);
+    pub fn ASurfaceTransactionStats_getPresentFenceFd(
+        stats: *mut ASurfaceTransactionStats,
+    ) -> c_int;
     pub fn ASurfaceTransactionStats_getPreviousReleaseFenceFd(
         stats: *mut ASurfaceTransactionStats,
         sc: *mut ASurfaceControl,
@@ -215,6 +267,33 @@ unsafe extern "C" {
         data: *mut c_void,
     ) -> c_int;
     pub fn ALooper_removeFd(looper: *mut ALooper, fd: c_int) -> c_int;
+
+    pub fn APerformanceHint_getManager() -> *mut APerformanceHintManager;
+    pub fn APerformanceHint_createSession(
+        manager: *mut APerformanceHintManager,
+        tids: *const i32,
+        size: usize,
+        target_ns: i64,
+    ) -> *mut APerformanceHintSession;
+    pub fn APerformanceHint_updateTargetWorkDuration(
+        session: *mut APerformanceHintSession,
+        target_ns: i64,
+    ) -> c_int;
+    pub fn APerformanceHint_reportActualWorkDuration2(
+        session: *mut APerformanceHintSession,
+        work: *mut AWorkDuration,
+    ) -> c_int;
+    pub fn APerformanceHint_closeSession(session: *mut APerformanceHintSession);
+    pub fn AWorkDuration_create() -> *mut AWorkDuration;
+    pub fn AWorkDuration_release(work: *mut AWorkDuration);
+    pub fn AWorkDuration_setWorkPeriodStartTimestampNanos(work: *mut AWorkDuration, ns: i64);
+    pub fn AWorkDuration_setActualTotalDurationNanos(work: *mut AWorkDuration, ns: i64);
+    pub fn AWorkDuration_setActualCpuDurationNanos(work: *mut AWorkDuration, ns: i64);
+    pub fn AWorkDuration_setActualGpuDurationNanos(work: *mut AWorkDuration, ns: i64);
+
+    pub fn AThermal_acquireManager() -> *mut AThermalManager;
+    pub fn AThermal_releaseManager(manager: *mut AThermalManager);
+    pub fn AThermal_getThermalHeadroom(manager: *mut AThermalManager, forecast_s: c_int) -> f32;
     pub fn ALooper_pollOnce(
         timeout_ms: c_int,
         out_fd: *mut c_int,
@@ -241,8 +320,163 @@ unsafe extern "C" {
     pub fn AHardwareBuffer_unlock(buffer: *mut AHardwareBuffer, fence: *mut i32) -> c_int;
 }
 
+#[link(name = "sync")]
+unsafe extern "C" {
+    fn sync_file_info(fd: i32) -> *mut sync_file_info;
+    fn sync_file_info_free(info: *mut sync_file_info);
+}
+
+#[repr(C)]
+struct timespec {
+    tv_sec: i64,
+    tv_nsec: i64,
+}
+const CLOCK_MONOTONIC: c_int = 1;
+
 unsafe extern "C" {
     fn eventfd(initval: c_uint, flags: c_int) -> c_int;
+    fn gettid() -> i32;
+    fn clock_gettime(clock: c_int, ts: *mut timespec) -> c_int;
+}
+
+/// Now on `CLOCK_MONOTONIC` in ns: the clock of Choreographer, fences and ADPF.
+pub fn monotonic_ns() -> u64 {
+    let mut ts = timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `ts` is a valid out-pointer for the call.
+    unsafe { clock_gettime(CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+}
+
+/// The calling thread's kernel id.
+pub fn thread_id() -> i32 {
+    // SAFETY: plain syscall wrapper.
+    unsafe { gettid() }
+}
+
+/// A fence's state: signalled (with the time it signalled, `CLOCK_MONOTONIC` ns), still
+/// pending, or in error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FenceState {
+    Signaled(u64),
+    Pending,
+    Error,
+}
+
+/// Reads a sync fence's state without waiting. A fence with several points signalled when its
+/// last point did.
+pub fn fence_state(fd: std::os::fd::BorrowedFd<'_>) -> FenceState {
+    use std::os::fd::AsRawFd;
+    // SAFETY: `fd` is a live fd for the call; the result is freed below.
+    let info = unsafe { sync_file_info(fd.as_raw_fd()) };
+    if info.is_null() {
+        return FenceState::Error;
+    }
+    // SAFETY: `info` is a valid sync_file_info until freed; its fence array holds
+    // `num_fences` entries (the NDK's sync_get_fence_info).
+    let state = unsafe {
+        let i = &*info;
+        if i.status < 0 {
+            FenceState::Error
+        } else if i.status == 0 {
+            FenceState::Pending
+        } else {
+            let fences = std::slice::from_raw_parts(
+                i.sync_fence_info as usize as *const sync_fence_info,
+                i.num_fences as usize,
+            );
+            FenceState::Signaled(fences.iter().map(|f| f.timestamp_ns).max().unwrap_or(0))
+        }
+    };
+    // SAFETY: allocated by sync_file_info above.
+    unsafe { sync_file_info_free(info) };
+    state
+}
+
+/// An ADPF session (SPEC §6.6 Frame pacing) for the threads that do the per-frame work.
+pub struct PerformanceHint {
+    session: NonNull<APerformanceHintSession>,
+    work: NonNull<AWorkDuration>,
+}
+
+impl PerformanceHint {
+    /// `None` where the device offers no hint sessions.
+    pub fn new(tids: &[i32], target_ns: i64) -> Option<Self> {
+        // SAFETY: plain getters/constructors; `tids` is valid for the call.
+        unsafe {
+            let manager = APerformanceHint_getManager();
+            if manager.is_null() {
+                return None;
+            }
+            let session = NonNull::new(APerformanceHint_createSession(
+                manager,
+                tids.as_ptr(),
+                tids.len(),
+                target_ns,
+            ))?;
+            let Some(work) = NonNull::new(AWorkDuration_create()) else {
+                APerformanceHint_closeSession(session.as_ptr());
+                return None;
+            };
+            Some(Self { session, work })
+        }
+    }
+
+    pub fn set_target(&self, target_ns: i64) {
+        // SAFETY: the session is live.
+        unsafe { APerformanceHint_updateTargetWorkDuration(self.session.as_ptr(), target_ns) };
+    }
+
+    /// One work period: it started at `start_ns` (`CLOCK_MONOTONIC`) and took `total_ns`, all
+    /// of it on the CPU.
+    pub fn report(&self, start_ns: i64, total_ns: i64) {
+        let w = self.work.as_ptr();
+        // SAFETY: both handles are live; the NDK copies the values.
+        unsafe {
+            AWorkDuration_setWorkPeriodStartTimestampNanos(w, start_ns);
+            AWorkDuration_setActualTotalDurationNanos(w, total_ns.max(1));
+            AWorkDuration_setActualCpuDurationNanos(w, total_ns.max(1));
+            AWorkDuration_setActualGpuDurationNanos(w, 0);
+            APerformanceHint_reportActualWorkDuration2(self.session.as_ptr(), w);
+        }
+    }
+}
+
+impl Drop for PerformanceHint {
+    fn drop(&mut self) {
+        // SAFETY: we own both handles.
+        unsafe {
+            AWorkDuration_release(self.work.as_ptr());
+            APerformanceHint_closeSession(self.session.as_ptr());
+        }
+    }
+}
+
+/// The thermal service, for the headroom that steps the refresh down (SPEC §6.6).
+pub struct Thermal(NonNull<AThermalManager>);
+
+impl Thermal {
+    pub fn new() -> Option<Self> {
+        // SAFETY: plain constructor.
+        NonNull::new(unsafe { AThermal_acquireManager() }).map(Self)
+    }
+
+    /// Thermal headroom now: 1.0 means severe throttling. `None` if unknown (unsupported, or
+    /// asked more often than once a second).
+    pub fn headroom(&self) -> Option<f32> {
+        // SAFETY: the manager is live.
+        let h = unsafe { AThermal_getThermalHeadroom(self.0.as_ptr(), 0) };
+        h.is_finite().then_some(h)
+    }
+}
+
+impl Drop for Thermal {
+    fn drop(&mut self) {
+        // SAFETY: we own the manager.
+        unsafe { AThermal_releaseManager(self.0.as_ptr()) }
+    }
 }
 const EFD_CLOEXEC: c_int = 0o2000000;
 const EFD_NONBLOCK: c_int = 0o4000;
@@ -485,6 +719,19 @@ impl Transaction {
     pub fn frame_timeline(&self, vsync_id: i64) {
         unsafe { ASurfaceTransaction_setFrameTimeline(self.t(), vsync_id) }
     }
+    /// The layer's content rate in Hz (0 = no preference); the display switches only where
+    /// that is seamless.
+    pub fn frame_rate(&self, sc: &SurfaceControl, hz: f32) {
+        unsafe {
+            ASurfaceTransaction_setFrameRateWithChangeStrategy(
+                self.t(),
+                sc.as_ptr(),
+                hz,
+                ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT,
+                ANATIVEWINDOW_CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+            )
+        }
+    }
     /// # Safety
     /// `func` must accept `context` and free it exactly once.
     pub unsafe fn on_complete(&self, context: *mut c_void, func: ASurfaceTransaction_OnComplete) {
@@ -500,6 +747,17 @@ impl Drop for Transaction {
         // SAFETY: we own the transaction.
         unsafe { ASurfaceTransaction_delete(self.0.as_ptr()) }
     }
+}
+
+/// The present fence of a completed transaction (`None` where the device has none).
+///
+/// # Safety
+/// `stats` must be the pointer passed to an OnComplete callback, used during that callback.
+pub unsafe fn present_fence(stats: *mut ASurfaceTransactionStats) -> Option<OwnedFd> {
+    // SAFETY: stats is valid during the callback (caller); we own the returned fd.
+    let fd = unsafe { ASurfaceTransactionStats_getPresentFenceFd(stats) };
+    // SAFETY: a non-negative fd is ours to close.
+    (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
 /// Reads the per-surface release fences of a completed transaction.

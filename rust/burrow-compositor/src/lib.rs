@@ -7,8 +7,9 @@
 //!
 //! 1. Poll [`Compositor::poll_fds`]; on readiness call [`Compositor::dispatch`].
 //! 2. When [`Compositor::needs_frame`] is true, wait for the next vsync, then call
-//!    [`Compositor::render`] with the presenter and [`Compositor::frame_done`] once the frame
-//!    is on screen (or at vsync when nothing changed).
+//!    [`Compositor::render`] with the presenter and [`Compositor::frame_done`] right after it
+//!    (or at vsync when nothing changed). When the frame is on screen, report its real present
+//!    time with [`Compositor::presented`] (or [`Compositor::discarded`]).
 //! 3. Feed input through the `pointer_*`, `key` and `touch_*` methods (physical pixels).
 
 mod cursor;
@@ -17,6 +18,7 @@ mod scene;
 mod shm;
 mod state;
 
+use std::collections::BTreeMap;
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::{Path, PathBuf};
@@ -33,7 +35,7 @@ use smithay::utils::{Clock, Monotonic, Transform};
 use smithay::wayland::compositor::CompositorState;
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::output::OutputManagerState;
-use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::presentation::{PresentationFeedbackCallback, PresentationState};
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
@@ -103,8 +105,19 @@ pub struct Compositor {
     clock: Clock<Monotonic>,
     refresh: Duration,
     seq: u64,
+    /// Presentation feedback of submitted frames, waiting for their present time.
+    awaiting: BTreeMap<u64, Vec<PresentationFeedbackCallback>>,
     stats: Stats,
 }
+
+/// A submitted frame whose `wp_presentation_feedback` waits for [`Compositor::presented`] or
+/// [`Compositor::discarded`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FrameId(u64);
+
+/// Frames whose feedback may wait at once; an older one is discarded beyond this (a host that
+/// lost track of a frame must not leak its feedback).
+const MAX_AWAITING: usize = 8;
 
 impl Compositor {
     /// Binds the socket and creates the globals of SPEC Appendix A.
@@ -189,6 +202,7 @@ impl Compositor {
             clock: Clock::new(),
             refresh: Duration::from_secs(1),
             seq: 0,
+            awaiting: BTreeMap::new(),
             stats: Stats::default(),
         };
         compositor.set_output(config.size, config.scale, config.refresh_mhz);
@@ -271,17 +285,46 @@ impl Compositor {
         presented
     }
 
-    /// The frame was latched at `time` (monotonic; `None` = now): sends `wl_surface.frame`
-    /// callbacks and `wp_presentation_feedback.presented`, then flushes.
-    pub fn frame_done(&mut self, time: Option<Duration>) {
+    /// The frame was submitted for the vsync at `time` (monotonic; `None` = now): sends
+    /// `wl_surface.frame` callbacks and flushes. Returns the frame's id when it carries
+    /// presentation feedback, which waits for [`Self::presented`] or [`Self::discarded`].
+    pub fn frame_done(&mut self, time: Option<Duration>) -> Option<FrameId> {
         let now: Duration = self.clock.now().into();
         let time = time.unwrap_or(now);
         self.seq += 1;
-        scene::frame_done(&mut self.state, time, self.refresh, self.seq);
+        scene::frame_callbacks(&mut self.state, time);
         cursor::frame_done(&self.state.cursor, time.as_millis() as u32);
         // A layer the presenter could not take yet needs another frame.
         self.state.dirty = std::mem::take(&mut self.state.retry);
+        let feedback = std::mem::take(&mut self.state.pending_feedback);
+        let id = (!feedback.is_empty()).then(|| {
+            self.awaiting.insert(self.seq, feedback);
+            FrameId(self.seq)
+        });
+        while self.awaiting.len() > MAX_AWAITING {
+            if let Some((_, old)) = self.awaiting.pop_first() {
+                scene::discard_feedback(old);
+            }
+        }
         let _ = self.display.flush_clients();
+        id
+    }
+
+    /// `frame` went on screen at `time` (monotonic): sends `wp_presentation_feedback.presented`.
+    /// `hw_clock` says the time comes from the display hardware (a present fence).
+    pub fn presented(&mut self, frame: FrameId, time: Duration, hw_clock: bool) {
+        if let Some(fb) = self.awaiting.remove(&frame.0) {
+            scene::present_feedback(&self.state, fb, time, self.refresh, frame.0, hw_clock);
+            let _ = self.display.flush_clients();
+        }
+    }
+
+    /// `frame` never reached the screen: sends `wp_presentation_feedback.discarded`.
+    pub fn discarded(&mut self, frame: FrameId) {
+        if let Some(fb) = self.awaiting.remove(&frame.0) {
+            scene::discard_feedback(fb);
+            let _ = self.display.flush_clients();
+        }
     }
 
     /// The pointer's new look, if it changed since the last call: a client set another cursor,
@@ -357,6 +400,11 @@ impl Compositor {
     /// Milliseconds on the input clock (for hosts that do not carry event times).
     pub fn now_ms(&self) -> u32 {
         self.state.now_ms()
+    }
+
+    /// Now on `CLOCK_MONOTONIC`, the clock of presentation timestamps.
+    pub fn now(&self) -> Duration {
+        self.clock.now().into()
     }
 }
 

@@ -34,7 +34,11 @@ impl Devhost {
     pub fn vsync(&mut self) {
         if self.compositor.needs_frame() {
             self.compositor.render(&mut self.presenter);
-            self.compositor.frame_done(None);
+            // Headless: the frame is "on screen" as soon as it is rendered.
+            if let Some(frame) = self.compositor.frame_done(None) {
+                self.compositor
+                    .presented(frame, self.compositor.now(), false);
+            }
         }
     }
 

@@ -17,6 +17,7 @@ mod display;
 pub mod input;
 #[cfg(target_os = "android")]
 mod ndk;
+pub mod pacing;
 #[cfg(target_os = "android")]
 mod presenter;
 pub mod swapchain;

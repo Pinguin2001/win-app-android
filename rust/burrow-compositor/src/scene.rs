@@ -16,7 +16,9 @@ use smithay::wayland::compositor::{
     SurfaceAttributes, SurfaceData, TraversalAction, get_parent, with_states,
     with_surface_tree_downward, with_surface_tree_upward,
 };
-use smithay::wayland::presentation::{PresentationFeedbackCachedState, Refresh};
+use smithay::wayland::presentation::{
+    PresentationFeedbackCachedState, PresentationFeedbackCallback, Refresh,
+};
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 
 use crate::Stats;
@@ -258,8 +260,8 @@ fn buffer_size(
     Some(size.to_buffer(data.buffer_scale(), data.buffer_transform()))
 }
 
-/// Sends frame callbacks to every mapped surface and presentation feedback for the last frame.
-pub(crate) fn frame_done(state: &mut State, time: Duration, refresh: Duration, seq: u64) {
+/// Sends frame callbacks to every mapped surface.
+pub(crate) fn frame_callbacks(state: &mut State, time: Duration) {
     let ms = time.as_millis() as u32;
     for (root, loc) in roots(state) {
         with_surface_tree_upward(
@@ -280,14 +282,31 @@ pub(crate) fn frame_done(state: &mut State, time: Duration, refresh: Duration, s
             |_, _, _| true,
         );
     }
-    for fb in state.pending_feedback.drain(..) {
-        fb.presented(
-            &state.output,
-            time,
-            Refresh::Fixed(refresh),
-            seq,
-            wp_presentation_feedback::Kind::Vsync | wp_presentation_feedback::Kind::HwCompletion,
-        );
+}
+
+/// `wp_presentation_feedback.presented` for the commits of one frame.
+pub(crate) fn present_feedback(
+    state: &State,
+    feedback: Vec<PresentationFeedbackCallback>,
+    time: Duration,
+    refresh: Duration,
+    seq: u64,
+    hw_clock: bool,
+) {
+    let mut kind =
+        wp_presentation_feedback::Kind::Vsync | wp_presentation_feedback::Kind::HwCompletion;
+    if hw_clock {
+        kind |= wp_presentation_feedback::Kind::HwClock;
+    }
+    for fb in feedback {
+        fb.presented(&state.output, time, Refresh::Fixed(refresh), seq, kind);
+    }
+}
+
+/// `wp_presentation_feedback.discarded` for the commits of one frame.
+pub(crate) fn discard_feedback(feedback: Vec<PresentationFeedbackCallback>) {
+    for fb in feedback {
+        fb.discarded();
     }
 }
 

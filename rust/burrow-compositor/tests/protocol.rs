@@ -25,6 +25,7 @@ use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, deleg
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
+use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 // ---------------------------------------------------------------- server side
@@ -126,11 +127,13 @@ impl Server {
     /// One vsync: render, then frame callbacks. Returns the layers the presenter saw.
     fn vsync(&self) -> Vec<Seen> {
         self.run(|c, r| {
-            if c.render(r) {
-                c.frame_done(None);
+            let rendered = c.render(r);
+            if let Some(frame) = c.frame_done(None) {
+                c.presented(frame, c.now(), false);
+            }
+            if rendered {
                 r.frames.last().cloned().unwrap_or_default()
             } else {
-                c.frame_done(None);
                 Vec::new()
             }
         })
@@ -161,6 +164,9 @@ struct App {
     keymap_size: u32,
     keymaps: u32,
     seat_caps: Option<wl_seat::Capability>,
+    /// `wp_presentation_feedback.presented`: time in ns and flags.
+    presented: Vec<(u64, u32)>,
+    discarded: u32,
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for App {
@@ -182,6 +188,38 @@ delegate_noop!(App: ignore wl_surface::WlSurface);
 delegate_noop!(App: ignore wl_shm::WlShm);
 delegate_noop!(App: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(App: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
+delegate_noop!(App: ignore wp_presentation::WpPresentation);
+
+impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for App {
+    fn event(
+        app: &mut Self,
+        _: &wp_presentation_feedback::WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wp_presentation_feedback::Event::Presented {
+                tv_sec_hi,
+                tv_sec_lo,
+                tv_nsec,
+                flags,
+                ..
+            } => {
+                let secs = ((tv_sec_hi as u64) << 32) | tv_sec_lo as u64;
+                let flags = match flags {
+                    WEnum::Value(f) => f.bits(),
+                    WEnum::Unknown(b) => b,
+                };
+                app.presented
+                    .push((secs * 1_000_000_000 + tv_nsec as u64, flags));
+            }
+            wp_presentation_feedback::Event::Discarded => app.discarded += 1,
+            _ => {}
+        }
+    }
+}
 
 impl Dispatch<wl_buffer::WlBuffer, ()> for App {
     fn event(
@@ -786,4 +824,65 @@ fn keyboard_layout_switch_sends_a_new_keymap() {
             .is_err()
     );
     drop(client.conn);
+}
+
+#[test]
+fn presentation_feedback_waits_for_the_present_time() {
+    let server = Server::start((1280, 800), 1.0);
+    let mut client = Client::connect(&server);
+    let (surface, _xdg) = toplevel(&mut client);
+    let presentation: wp_presentation::WpPresentation = client.bind(1);
+    let buffer = shm_buffer(&client, 64, 32, [1, 2, 3, 0]);
+
+    let commit = |client: &mut Client| {
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage_buffer(0, 0, 64, 32);
+        presentation.feedback(&surface, &client.qh, ());
+        surface.frame(&client.qh, ());
+        surface.commit();
+        client.roundtrip();
+    };
+
+    // The frame callback comes at vsync; the feedback only once the host knows the time.
+    commit(&mut client);
+    let frame = server.run(|c, r| {
+        assert!(c.render(r));
+        c.frame_done(Some(Duration::from_millis(1000)))
+    });
+    let frame = frame.expect("a frame with feedback has an id");
+    client.wait(|a| a.frame_done == 1);
+    client.roundtrip();
+    assert!(
+        client.app.presented.is_empty(),
+        "no feedback before the present time"
+    );
+    server.run(move |c, _| c.presented(frame, Duration::new(1, 16_500_000), true));
+    client.wait(|a| !a.presented.is_empty());
+    let (ns, flags) = client.app.presented[0];
+    assert_eq!(
+        ns, 1_016_500_000,
+        "the real present time, not the vsync estimate"
+    );
+    let hw_clock = wp_presentation_feedback::Kind::HwClock.bits();
+    assert_eq!(flags & hw_clock, hw_clock);
+
+    // A frame that never reached the screen.
+    commit(&mut client);
+    let frame = server.run(|c, r| {
+        assert!(c.render(r));
+        c.frame_done(None)
+    });
+    server.run(move |c, _| c.discarded(frame.unwrap()));
+    client.wait(|a| a.discarded == 1);
+
+    // No feedback requested: no id.
+    surface.attach(Some(&buffer), 0, 0);
+    surface.damage_buffer(0, 0, 64, 32);
+    surface.commit();
+    client.roundtrip();
+    let frame = server.run(|c, r| {
+        assert!(c.render(r));
+        c.frame_done(None)
+    });
+    assert!(frame.is_none());
 }
