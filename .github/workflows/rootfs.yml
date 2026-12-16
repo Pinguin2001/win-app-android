@@ -3,6 +3,10 @@
 # a versioned name; manifest.json + manifest.json.minisig are replaced and name the newest one.
 # Secrets (see docs/progress.md "Image signing key"): MINISIGN_SECRET_KEY (the full .key file),
 # MINISIGN_PASSWORD (empty if the key has none). The public key is rootfs/minisign.pub.
+# Builds run natively on an arm64 runner (no qemu). The full profile installs burrow-guest built
+# from this checkout. Dev images (push to a branch touching the image or the guest side) are
+# only uploaded as a short-lived artifact: debug builds of the app install that zip through
+# "Install image from file" (SHA-256 only); they are never published.
 name: rootfs
 on:
   workflow_dispatch:
@@ -13,35 +17,58 @@ on:
         type: choice
         options: [base, full]
       publish:
-        description: "Upload to the images release"
+        description: "Sign and upload to the images release"
         default: true
         type: boolean
   push:
     tags: ["image-*"]
+    branches: ["**"]
+    paths:
+      - "rootfs/**"
+      - "rust/burrow-agent/**"
+      - "rust/burrow-proto/**"
+      - ".github/workflows/rootfs.yml"
 permissions:
   contents: write
+concurrency:
+  group: rootfs-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   rootfs:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      # Branch pushes build a full dev image; tags and manual runs follow the inputs.
+      PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || (startsWith(github.ref, 'refs/tags/') && 'base' || 'full') }}
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v4
-      - name: Tools (qemu binfmt with the F flag, minisign)
+      - name: Tools (zstd, minisign)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends qemu-user-static binfmt-support zstd minisign
-          grep -q '^flags:.*F' /proc/sys/fs/binfmt_misc/qemu-aarch64
-      - name: Build and sign
+          sudo apt-get install -y -q --no-install-recommends zstd minisign
+      - name: burrow-guest (full profile)
+        if: env.PROFILE == 'full'
+        run: |
+          (cd rust && (rustup show active-toolchain || rustup toolchain install))
+          rootfs/debian/build-guest-deb.sh --arch arm64 --out out/guest
+      - name: Build (and sign when publishing)
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           BURROW_MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
-          [ -n "$MINISIGN_SECRET_KEY" ] || { echo "MINISIGN_SECRET_KEY secret is not set" >&2; exit 1; }
-          umask 077
-          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/burrow.key"
-          rootfs/build.sh --arch arm64 --profile "${{ inputs.profile || 'base' }}" --out out/rootfs \
-            --sign "$RUNNER_TEMP/burrow.key"
+          args=(--arch arm64 --profile "$PROFILE" --out out/rootfs)
+          [ "$PROFILE" = full ] && args+=(--deb out/guest/burrow-guest_*_arm64.deb)
+          if [ "$PUBLISH" = true ]; then
+            [ -n "$MINISIGN_SECRET_KEY" ] || { echo "MINISIGN_SECRET_KEY secret is not set" >&2; exit 1; }
+            umask 077
+            printf '%s\n' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/burrow.key"
+            args+=(--sign "$RUNNER_TEMP/burrow.key")
+          fi
+          rootfs/build.sh "${args[@]}"
           rm -f "$RUNNER_TEMP/burrow.key"
-          minisign -V -p rootfs/minisign.pub -m out/rootfs/manifest.json
+          [ "$PUBLISH" != true ] || minisign -V -p rootfs/minisign.pub -m out/rootfs/manifest.json
+          (cd out/rootfs && sha256sum rootfs-*.tar.zst > SHA256SUMS && cat SHA256SUMS)
       - name: Guest ELF alignment (16 KB)
         run: |
           mkdir -p "$RUNNER_TEMP/rfs"
@@ -49,10 +76,11 @@ jobs:
           python3 -I ci/check-guest-elf-align.py --root "$RUNNER_TEMP/rfs" --min 0x4000
       - uses: actions/upload-artifact@v4
         with:
-          name: rootfs
+          name: rootfs-${{ env.PROFILE }}-arm64
           path: out/rootfs/
+          retention-days: ${{ env.PUBLISH == 'true' && 30 || 7 }}
       - name: Publish to the images release
-        if: ${{ inputs.publish != false }}
+        if: env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

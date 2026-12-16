@@ -34,6 +34,7 @@ class SessionService : LifecycleService() {
             ACTION_PLACEMENT_BENCH -> runtime.runPlacementBench()
             ACTION_AHB_BENCH -> runtime.runAhbBench()
             ACTION_INSTALL_TEST_IMAGE -> runtime.installBundledTestImage()
+            ACTION_INSTALL_IMAGE_FILE -> intent.data?.let { runtime.installImageFile(it) } ?: false
             else -> false
         }
         if (!started && !runtime.busy) {
@@ -64,7 +65,7 @@ class SessionService : LifecycleService() {
             ACTION_PROBES -> getString(R.string.session_running_probes)
             ACTION_PLACEMENT_BENCH -> getString(R.string.session_running_placement)
             ACTION_AHB_BENCH -> getString(R.string.session_running_ahb)
-            ACTION_INSTALL_TEST_IMAGE -> getString(R.string.session_installing)
+            ACTION_INSTALL_TEST_IMAGE, ACTION_INSTALL_IMAGE_FILE -> getString(R.string.session_installing)
             else -> getString(R.string.session_running)
         }
         return Notification.Builder(this, CHANNEL)
@@ -84,12 +85,16 @@ class SessionService : LifecycleService() {
         const val ACTION_PLACEMENT_BENCH = "dev.burrow.action.PLACEMENT_BENCH"
         const val ACTION_AHB_BENCH = "dev.burrow.action.AHB_BENCH"
         const val ACTION_INSTALL_TEST_IMAGE = "dev.burrow.action.INSTALL_TEST_IMAGE"
+        /** Debug builds only: the intent's data is the picked image (zip artifact or .tar.zst). */
+        const val ACTION_INSTALL_IMAGE_FILE = "dev.burrow.action.INSTALL_IMAGE_FILE"
         const val ACTION_STOP = "dev.burrow.action.STOP"
         private const val CHANNEL = "session"
         private const val NOTIFICATION_ID = 1
 
-        fun start(context: Context, action: String) {
-            context.startForegroundService(Intent(context, SessionService::class.java).setAction(action))
+        fun start(context: Context, action: String, data: android.net.Uri? = null) {
+            val intent = Intent(context, SessionService::class.java).setAction(action)
+            if (data != null) intent.setData(data).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startForegroundService(intent)
         }
     }
 }

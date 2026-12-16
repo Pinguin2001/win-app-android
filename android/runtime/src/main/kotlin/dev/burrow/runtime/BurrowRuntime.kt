@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** What the runtime is doing. M1 has short jobs; the long-running session arrives in M3. */
@@ -88,6 +89,32 @@ class BurrowRuntime private constructor(private val app: Context) {
         val v = images.installBundledTestImage()
         refreshImage()
         true to "installed $v"
+    }
+
+    /** Debug builds only ([SideloadImage]): a dev image picked from storage. */
+    val sideloadAllowed get() = BuildConfig.DEBUG
+
+    fun installImageFile(uri: android.net.Uri) = launchJob("install image from file") {
+        check(sideloadAllowed) { "installing an image from a file is only in debug builds" }
+        val tmp = File(app.cacheDir, "sideload.tar.zst")
+        try {
+            var logged = 0L
+            val r = withContext(Dispatchers.IO) {
+                val input = app.contentResolver.openInputStream(uri) ?: error("cannot open $uri")
+                input.use {
+                    SideloadImage.extract(it, tmp) { done ->
+                        if (done - logged >= 128L shl 20) { logged = done; logs.append(LogSource.RUNTIME, "copied ${done shr 20} MiB") }
+                    }
+                }
+            }
+            logs.append(LogSource.RUNTIME, "image ${r.name}: SHA-256 ${r.sha256} " +
+                (r.checkedAgainst?.let { "matches its $it" } ?: "(bare tarball: compare with the CI log)"))
+            images.installVerified(tmp, r.version)
+        } finally {
+            tmp.delete()
+        }
+        refreshImage()
+        true to "installed ${_image.value}"
     }
 
     /** M1 hello: `uname -a; cat /etc/os-release` through proot, output in the Logs screen. */

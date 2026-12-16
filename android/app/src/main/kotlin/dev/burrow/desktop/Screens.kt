@@ -1,5 +1,7 @@
 package dev.burrow.desktop
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +57,17 @@ fun HomeScreen(runtime: BurrowRuntime) {
                 Text("Linux image", style = MaterialTheme.typography.titleMedium)
                 Text(image ?: "not installed")
                 ImageDownloadControls(runtime)
+                if (runtime.sideloadAllowed) {
+                    // Debug builds only: a dev image from GitHub Actions (the artifact zip, checked
+                    // against its SHA256SUMS) or a bare rootfs-*.tar.zst.
+                    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null) SessionService.start(context, SessionService.ACTION_INSTALL_IMAGE_FILE, uri)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(enabled = !running, onClick = {
+                        pick.launch(arrayOf("application/zip", "application/zstd", "application/octet-stream"))
+                    }) { Text("Install image from file") }
+                }
                 if (runtime.images.hasBundledTestImage()) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(enabled = !running, onClick = { SessionService.start(context, SessionService.ACTION_INSTALL_TEST_IMAGE) }) {

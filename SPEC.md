@@ -504,7 +504,7 @@ The host translates Android input into Wayland events on its `wl_seat`. KWin the
 ### 6.14 Security and permissions
 - Guest code runs under the app's own UID and SELinux domain. It gets no capability the app doesn't already have. AVF adds hypervisor isolation.
 - **No TCP listeners.** All IPC uses Unix sockets inside the app's private directory, or vsock. Abstract-namespace sockets are forbidden.
-- Image downloads MUST be signature-verified (minisign) before extraction. TLS only.
+- Image downloads MUST be signature-verified (minisign) before extraction. TLS only. Exception: **debug builds** may install a dev image from a file (a CI artifact zip checked against its `SHA256SUMS`, or a bare tarball). Release builds never offer this ([ADR-0009](docs/adr/0009-debug-image-sideload.md)).
 - **Manifest permissions:**
 
   | Permission | Notes |
@@ -811,7 +811,7 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 - **O1 (decided, M1):** Burrow's own code is GPL-3.0-or-later, which suits proot and waypipe.
 - **O2 (decided, M1):** name Burrow, application ID `dev.burrow.desktop`.
 - **O3 (decided, M1):** the image defaults to a pinned Debian testing snapshot (ADR-0003), because fractional scaling needs KWin ≥ 6.7 (SPIKE-6).
-- **O4:** Default apps in the base image beyond Konsole, Dolphin and Kate (a browser makes the image ~250 MB bigger).
+- **O4 (decided, M3):** the full image ships Konsole, Dolphin, Kate and System Settings only. No browser, which would add ~250 MB (ADR-0009).
 - **O5:** Telemetry: proposed **none**. Crash reports stay local and are shared manually.
 
 ---

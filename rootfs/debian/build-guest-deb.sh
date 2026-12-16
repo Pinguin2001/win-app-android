@@ -2,7 +2,7 @@
 # Builds the burrow-guest .deb (SPEC §6.5): burrow-agent, /usr/lib/burrow/session-start and
 # the /etc/xdg defaults in rootfs/debian/burrow-guest/.
 # Usage: rootfs/debian/build-guest-deb.sh [--arch arm64|amd64] [--out DIR]
-# Needs: cargo (+ target aarch64-unknown-linux-gnu and aarch64-linux-gnu-gcc for arm64),
+# Needs: cargo (+ target aarch64-unknown-linux-gnu and aarch64-linux-gnu-gcc for arm64 on x86_64),
 #        dpkg-deb (or docker: falls back to the rootfs builder image).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +15,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$arch" in
-  arm64) target=aarch64-unknown-linux-gnu; export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc ;;
+  arm64) target=aarch64-unknown-linux-gnu   # cross linker only off arm64 hosts (CI builds natively)
+         [ "$(uname -m)" = aarch64 ] || export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc ;;
   amd64) target=x86_64-unknown-linux-gnu ;;
   *) echo "unknown arch $arch" >&2; exit 2 ;;
 esac
