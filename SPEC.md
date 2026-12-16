@@ -386,7 +386,7 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
 - **Frame pacing**
   - Frame callbacks are throttled to Choreographer vsync. While the Activity is hidden, **no frame callbacks are sent** (KWin and its clients idle), except one every 1 s if "keep animating in background" is on.
   - The compositor thread uses ADPF: create an `APerformanceHint` session for the compositor and copy threads, with a target duration equal to the vsync period, and report actual work through `APerformanceHint_reportActualWorkDuration2`. Use `AThermal_getThermalHeadroom` to step down to 60 Hz under thermal pressure.
-- **Threading:** one compositor event-loop thread (Wayland dispatch, protocol state); one presenter thread (copies and transactions); input arrives from JNI into a lock-free SPSC ring that the compositor thread drains.
+- **Threading:** one compositor event-loop thread (Wayland dispatch, protocol state, damage copies and transactions; a separate presenter thread only when measured necessary, ADR-0008); input arrives from JNI into a lock-free SPSC ring that the compositor thread drains.
 - **Memory:** at most 3 output-sized AHBs in Tier S, plus at most 3 AHBs per active overlay subsurface, sized to its buffer. Pools are unmapped on client disconnect. The host process (excluding guest) SHOULD use < 120 MB at 2560×1600.
 
 ### 6.7 Graphics tiers
