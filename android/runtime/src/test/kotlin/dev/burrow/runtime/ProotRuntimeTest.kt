@@ -57,6 +57,32 @@ class ProotRuntimeTest {
         assertTrue("process $pid still alive", !java.io.File("/proc/$pid").exists())
     }
 
+    /**
+     * Killing proot closes its output pipe under the reader thread. That must end the reader
+     * quietly: an uncaught exception there crashed the app on back from the display (Tab S9 run 4).
+     */
+    @Test
+    fun cancellationWhileOutputIsStreamingThrowsNothingOnTheReader() = runBlocking {
+        val uncaught = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught.add(e) }
+        try {
+            val logs = LogBuffer()
+            val rt = runtime(logs) { listOf("/bin/sh", "-c", "while :; do echo line; done") }
+            repeat(20) {
+                logs.clear()
+                val job = async(kotlinx.coroutines.Dispatchers.IO) { rt.exec(listOf("x"), ExecStrategy.DIRECT, rootfs = tmp.root) }
+                while (logs.lines.value.none { it.source == LogSource.GUEST }) delay(5)
+                job.cancel()
+                runCatching { job.await() }
+            }
+            Thread.sleep(300)
+            assertEquals(emptyList<Throwable>(), uncaught.toList())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+    }
+
     @Test
     fun specCarriesStrategyAndIdentity() = runBlocking {
         var seen: ProotSpec? = null

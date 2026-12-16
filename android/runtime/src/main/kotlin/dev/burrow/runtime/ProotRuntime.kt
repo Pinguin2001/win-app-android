@@ -7,6 +7,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
@@ -100,11 +101,16 @@ class ProotRuntime(
         val process = pb.start()
         val out = StringBuilder()
         val reader = Thread({
-            process.inputStream.bufferedReader().useLines { lines ->
-                for (line in lines) {
-                    synchronized(out) { out.appendLine(line) }
-                    logs.append(LogSource.GUEST, line)
+            try {
+                process.inputStream.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        synchronized(out) { out.appendLine(line) }
+                        logs.append(LogSource.GUEST, line)
+                    }
                 }
+            } catch (_: IOException) {
+                // Killing proot closes the pipe under us ("Stream closed", or on Android
+                // "read interrupted by close()"): the output simply ends there.
             }
         }, "proot-output").apply { isDaemon = true; start() }
 

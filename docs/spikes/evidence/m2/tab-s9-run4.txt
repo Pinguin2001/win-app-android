@@ -20,3 +20,28 @@ RequestedLayerState{af4797e dev.burrow.desktop/dev.burrow.desktop.MainActivity#5
 RequestedLayerState{ActivityRecord{27085131 u0 dev.burrow.desktop/.MainActivity t5187}#52140 parentId=52139}
 RequestedLayerState{ActivityRecord{93096282 u0 dev.burrow.desktop/.DisplayActivity t5187}#52149 parentId=52139 z=1}
 RequestedLayerState{9e15335 dev.burrow.desktop/dev.burrow.desktop.DisplayActivity#52150 parentId=52149}
+
+## Follow-up (same build)
+
+Crash on back to Home, `adb logcat -d -b crash` (identical on every occurrence):
+E AndroidRuntime: FATAL EXCEPTION: proot-output
+E AndroidRuntime: java.io.InterruptedIOException: read interrupted by close() on another thread
+E AndroidRuntime:   at java.io.BufferedReader.readLine(BufferedReader.java:403)
+E AndroidRuntime:   at kotlin.io.LinesSequence$iterator$1.hasNext(ReadWrite.kt:85)
+E AndroidRuntime:   at dev.burrow.runtime.ProotRuntime$runHost$2.invokeSuspend$lambda$2(ProotRuntime.kt:104)
+Preceded by "Burrow/compositor: compositor stopped" 4 ms earlier: the native teardown finished
+cleanly; killing proot closed its output pipe under the reader thread, whose IOException was
+uncaught. Fixed in ProotRuntime.runHost; regression test
+ProotRuntimeTest.cancellationWhileOutputIsStreamingThrowsNothingOnTheReader (failed before the fix
+with "IOException: Stream closed" x20).
+
+`adb shell dumpsys SurfaceFlinger | grep -iE "burrow|SurfaceView"` while foot ran (split screen,
+1393x869 output):
+ e697161 SurfaceView[...DisplayActivity]@0(BLAST)#52715
+   └─ burrow#52717                      (root ASurfaceControl)
+        └─ burrow-layer-1#52720         (foot's toplevel, its own layer)
+ 00007ab100000007 | 00 | RGBA_8888 | 0.0 0.0 1392.0 868.0 | 0 883 1392 1751 | burrow-layer-1#52720
+=> each client surface is its own SurfaceFlinger layer, RGBA_8888, composited by HWC (Output Layer).
+
+foot warnings (non-fatal): no XKB Compose file for C.UTF-8 (dead keys); no primary selection,
+xdg-activation, cursor-shape, text-input, xdg-decoration (expected at this step).
