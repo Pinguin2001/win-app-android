@@ -58,6 +58,7 @@ Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.de
 - [x] Extractor keeps the sticky bit on directories and drops setuid/setgid (`extracts_files_links_and_modes`).
 - [x] **Tab S9 run 1** ([evidence](spikes/evidence/m1/tab-s9-run1.txt)): image install 67 ms; Strategy A works; `hello` OK (kernel 5.15.197-android13, Debian forky); all 110 blocked syscalls handled, no SIGSYS death; `EINTR`/`SA_RESTART` OK. On-device T0 `burrow-bench` p50: stat 129 µs, open+close 87 µs, readlink 130 µs, exec 5.6 ms. Failures: **signal race 200/200 held back** → root cause the ART signal mask inherited by proot, fixed with `patches/proot/0004` (SPIKE-2 finding 6); **Strategy B exits 182** (loader `FATAL`), cause open; probes now rerun a failing strategy with `PROOT_VERBOSE=4` (`exec-probe-trace`, diagnostic, not counted).
 - [x] **Tab S9 run 2** ([evidence](spikes/evidence/m1/tab-s9-run2.txt)): signal fix confirmed on the device: race **0/200** held back, both `sigsys-probe` runs PASS (13 s each, 55 s before). **5/6**; only Strategy B fails (exit 182; trace and `avc` lines requested). T0 p50: stat 125 µs, open+close 44 µs, readlink 126 µs, exec 5.2 ms.
+- [x] CPU placement bench (measurement only; the owner chose it before M2): Home → *CPU placement bench* runs `burrow-bench` natively (`libburrow_bench.so`, new in the APK) and under proot, unpinned, per cluster and on one core (`taskset`); `PlacementBenchTest` (6). Desktop: one core makes proot `stat` 3.5× cheaper (47.1 → 13.5 µs) ([perf](perf/tab-s9-proot-t0.md)). ⧗ Tab S9 run below.
 - [x] `ci/arm64-vm.sh`: QEMU arm64 VM (Debian kernels 7.3.8 and 5.15.15, the Tab S9's series) running `sigsys-probe` under a static arm64 proot started with the ART signal mask: both PASS (110/110 handled, `SigBlk=0`, EINTR, SA_RESTART, race 0/200; [evidence](spikes/evidence/m1/arm64-vm.txt)). Debian's 16 KB-page kernel does not boot under QEMU TCG here, so 16 KB pages still need a device (SPIKE-5).
 - [x] CI: `.github/workflows/rust.yml`, `android.yml` (lint, unit tests, debug/androidTest/release, ELF 16 KB check of every APK, release APK ≤ 30 MB via `ci/check-apk-size.sh`), `rootfs.yml` (manual or `image-*` tag: build, sign from secrets, verify against `rootfs/minisign.pub`, guest ELF scan, upload to the rolling `images` pre-release). Toolchain pinned in `rust/rust-toolchain.toml` (1.97.0). Green on GitHub since 431e7f3 (the first runs failed on the NDK path and arm64 libc headers); actions are pinned by major tag, not SHA.
 
@@ -101,6 +102,13 @@ Build (or use the APKs sent in chat): `native/build-app-natives.sh && (cd androi
 4. Actions → *rootfs* → Run workflow (profile `base`). It builds, signs, verifies against `rootfs/minisign.pub` and uploads to the `images` release.
 5. **Repository visibility:** the app downloads anonymously, so the `images` release must be readable without a login. While the repository is private, either make it public or set `-Pburrow.imageBaseUrl=<public HTTPS base ending in />` to another host serving the same three files.
 6. Check on a device: Home → *Download image* → progress, *Pause*, kill the app, *Resume download* continues from the partial file; at the end Home shows `Installed 20261215-base`, then *Run hello* prints `uname` from the real image.
+
+### CPU placement bench (Tab S9)
+APK: `burrow-m1-debug-run3.apk` (or build as above).
+1. `adb install -r burrow-m1-debug-run3.apk`. Open Burrow; if the test image is not installed, *Install test image*.
+2. Keep Burrow **on screen** for the whole run. Android confines apps in the background to some CPUs, which would make pinning fail or skew the numbers. Plug in the charger if you can, and close other heavy apps.
+3. Home → *CPU placement bench*. It takes about a minute. Expected: `placement bench: ok (N/N runs)`, and in Logs one `placement …` line per placement, e.g. `unpinned: stat 1.2 → 125 µs; …`.
+4. Report: `adb pull /sdcard/Android/data/dev.burrow.desktop/files/m1-placement.json`, or copy the `placement …` lines from Logs. If a pinned run fails, also copy its `exec [native, cpus …]` / `exit` lines.
 
 ### M0 spike APK (both devices): steps in [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md)
 | Check | Device | Expected | Feeds |

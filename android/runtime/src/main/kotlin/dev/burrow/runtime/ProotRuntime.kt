@@ -25,6 +25,8 @@ data class RuntimePaths(val nativeLibDir: File, val filesDir: File, val cacheDir
     val run get() = File(filesDir, "run")
     val tmp get() = File(filesDir, "tmp")
     val execStrategyCache get() = File(filesDir, "exec-strategy.json")
+    /** `burrow-bench` built for Android itself: the native baseline of the placement bench. */
+    val bench get() = File(nativeLibDir, "libburrow_bench.so")
 
     /** The installed rootfs `images/current` points at, resolved, or null if none. */
     fun currentRootfs(): File? =
@@ -57,6 +59,7 @@ class ProotRuntime(
         env: Map<String, String> = emptyMap(),
         sigsysLog: Boolean = false,
         hostEnv: Map<String, String> = emptyMap(),
+        cpus: Set<Int>? = null,
         timeoutMillis: Long = 10 * 60_000L,
         rootfs: File = paths.currentRootfs() ?: error("no image installed"),
     ): ExecResult {
@@ -75,10 +78,18 @@ class ProotRuntime(
             env = env,
             command = command,
         )
-        val host = commands.build(spec).let { if (hostEnv.isEmpty()) it else it.copy(env = it.env + hostEnv) }
-        logs.append(LogSource.RUNTIME, "exec [${strategy.name.lowercase()}, ${identityLabel(identity)}]: ${command.joinToString(" ")}")
+        val host = commands.build(spec).let { if (hostEnv.isEmpty()) it else it.copy(env = it.env + hostEnv) }.pinnedTo(cpus)
+        logs.append(LogSource.RUNTIME, "exec [${strategy.name.lowercase()}, ${identityLabel(identity)}${cpusLabel(cpus)}]: ${command.joinToString(" ")}")
         return runHost(host, timeoutMillis)
     }
+
+    /** Runs an Android executable from nativeLibraryDir directly (no proot), e.g. a native baseline. */
+    suspend fun execNative(argv: List<String>, cpus: Set<Int>? = null, timeoutMillis: Long = 5 * 60_000L): ExecResult {
+        logs.append(LogSource.RUNTIME, "exec [native${cpusLabel(cpus)}]: ${argv.joinToString(" ")}")
+        return runHost(HostCommand(argv, emptyMap()).pinnedTo(cpus), timeoutMillis)
+    }
+
+    private fun cpusLabel(cpus: Set<Int>?) = cpus?.let { ", cpus ${it.sorted().joinToString(",")}" } ?: ""
 
     /** Starts [host] with exactly its environment, streams its output, enforces [timeoutMillis]. */
     internal suspend fun runHost(host: HostCommand, timeoutMillis: Long): ExecResult = withContext(Dispatchers.IO) {

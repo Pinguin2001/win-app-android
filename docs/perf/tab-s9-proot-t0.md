@@ -20,4 +20,27 @@ proot: third_party/proot + patches/proot 0001–0004.
   patch 0004, which acts at startup), so variance between runs is large: these are single unpinned
   runs on a device doing other work.
 - Not yet measured on the device: native (no proot) numbers, the same bench with proot and the
-  tracee pinned to one core or one cluster, and the session-level effect (Plasma cold start, M3).
+  tracee pinned to one core or one cluster (the **CPU placement bench** below measures both), and
+  the session-level effect (Plasma cold start, M3).
+
+## CPU placement bench
+Home → *CPU placement bench* (measurement only, no behaviour change). For each placement it runs
+`burrow-bench` twice: the Android build (`libburrow_bench.so`, no proot, same rootfs files) and
+the guest build under proot. Placements: unpinned; each CPU cluster (CPUs of equal
+`cpu_capacity`); one core of the fastest multi-core cluster. Pinning uses `/system/bin/taskset`,
+whose affinity proot and every guest process inherit. Results: `m1-placement.json`, plus one
+`placement …` line per placement in Logs.
+
+Desktop check of the mechanism (x86_64, 4 vCPU, util-linux `taskset`, p50 µs, native → proot):
+
+| Placement | stat | open+close | readlink | exec |
+|---|---|---|---|---|
+| unpinned | 0.4 → 47.1 | 0.7 → 25.4 | 0.9 → 52.4 | 878 → 1928 |
+| one core (mask 1) | 0.4 → **13.5** | 0.8 → **7.6** | 1.0 → **15.7** | 766 → **964** |
+| two cores (mask 3) | 0.4 → 45.9 | 0.7 → 24.6 | 1.0 → 52.2 | 763 → 1600 |
+
+On the desktop, sharing one core makes proot's translated syscalls 3.5× cheaper; two cores do
+not help. The tracer and the tracee alternate strictly (ptrace stops), so on one core each
+hand-over is a context switch instead of a cross-core wake-up. Whether this holds on the Tab S9's
+clusters is what the device run answers.
+

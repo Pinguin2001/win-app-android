@@ -75,7 +75,24 @@ fn measure(op: &str, n: usize, mut f: impl FnMut() -> std::io::Result<()>) -> Re
     Ok(())
 }
 
+/// The CPUs this process may run on (`Cpus_allowed_list`), so a pinned run shows its placement.
+fn report_affinity() {
+    let allowed = fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))
+                .map(|v| v.trim().to_owned())
+        })
+        .unwrap_or_else(|| "?".into());
+    println!(
+        "{}",
+        serde_json::json!({ "op": "affinity", "cpus_allowed": allowed })
+    );
+}
+
 fn run(a: &Args) -> Result<(), String> {
+    report_affinity();
     measure("stat", a.iterations, || fs::metadata(&a.path).map(drop))?;
     measure("open_close", a.iterations, || File::open(&a.path).map(drop))?;
     measure("readlink", a.iterations, || {

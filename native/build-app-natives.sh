@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build every generated artifact the Burrow app packages (none of them is committed):
 #   android/native/src/main/jniLibs/arm64-v8a: libburrow_host.so (rust/burrow-android),
+#                                              libburrow_bench.so (rust/burrow-bench, bionic),
 #                                              libproot.so, libproot-loader.so (proot + patches)
 #   android/app/src/debug/assets:              test-rootfs-arm64.tar.zst (rootfs/build-test.sh)
 # Needs: Android NDK (ANDROID_HOME or ANDROID_NDK_HOME), cargo + cargo-ndk with the
@@ -14,6 +15,10 @@ assets="$root/android/app/src/debug/assets"
 mkdir -p "$jni/arm64-v8a" "$assets"
 
 (cd "$root/rust" && cargo ndk -t arm64-v8a -P 35 -o "$jni" build --release -p burrow-android)
+# burrow-bench for Android itself (bionic), named lib*.so so it may be executed: the native
+# baseline next to the guest build that runs under proot (placement bench, SPEC §7).
+(cd "$root/rust" && cargo ndk -t arm64-v8a -P 35 build --release -p burrow-bench)
+install -m 0755 "$root/rust/target/aarch64-linux-android/release/burrow-bench" "$jni/arm64-v8a/libburrow_bench.so"
 "$root/native/build-proot-android.sh" "$jni/arm64-v8a"
 "$root/rootfs/build-test.sh" --out "$root/build/test-rootfs"
 cp "$root/build/test-rootfs/test-rootfs-arm64.tar.zst" "$assets/"

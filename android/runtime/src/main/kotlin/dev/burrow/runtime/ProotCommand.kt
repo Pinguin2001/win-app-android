@@ -58,6 +58,19 @@ data class ProotSpec(
 @Serializable
 data class HostCommand(val argv: List<String>, val env: Map<String, String>)
 
+/** Android's toybox `taskset`; the affinity it sets is inherited by proot and every guest process. */
+const val TASKSET = "/system/bin/taskset"
+
+/** Hex CPU mask for `taskset` (bit n = CPU n). */
+fun cpuMask(cpus: Set<Int>): String {
+    require(cpus.isNotEmpty() && cpus.all { it >= 0 }) { "bad CPU set $cpus" }
+    return cpus.fold(java.math.BigInteger.ZERO) { m, c -> m.setBit(c) }.toString(16)
+}
+
+/** This command restricted to [cpus]; null leaves it unpinned. */
+fun HostCommand.pinnedTo(cpus: Set<Int>?): HostCommand =
+    if (cpus == null) this else copy(argv = listOf(TASKSET, cpuMask(cpus)) + argv)
+
 /** Turns a [ProotSpec] into a [HostCommand]. The app uses [NativeCommandBuilder]; tests use fakes. */
 fun interface CommandBuilder {
     fun build(spec: ProotSpec): HostCommand

@@ -31,6 +31,7 @@ class SessionService : LifecycleService() {
         val started = when (intent?.action) {
             ACTION_HELLO -> runtime.runHello()
             ACTION_PROBES -> runtime.runProbes()
+            ACTION_PLACEMENT_BENCH -> runtime.runPlacementBench()
             ACTION_INSTALL_TEST_IMAGE -> runtime.installBundledTestImage()
             else -> false
         }
@@ -60,6 +61,7 @@ class SessionService : LifecycleService() {
         val text = when (action) {
             ACTION_HELLO -> getString(R.string.session_running_hello)
             ACTION_PROBES -> getString(R.string.session_running_probes)
+            ACTION_PLACEMENT_BENCH -> getString(R.string.session_running_placement)
             ACTION_INSTALL_TEST_IMAGE -> getString(R.string.session_installing)
             else -> getString(R.string.session_running)
         }
@@ -77,6 +79,7 @@ class SessionService : LifecycleService() {
     companion object {
         const val ACTION_HELLO = "dev.burrow.action.HELLO"
         const val ACTION_PROBES = "dev.burrow.action.PROBES"
+        const val ACTION_PLACEMENT_BENCH = "dev.burrow.action.PLACEMENT_BENCH"
         const val ACTION_INSTALL_TEST_IMAGE = "dev.burrow.action.INSTALL_TEST_IMAGE"
         const val ACTION_STOP = "dev.burrow.action.STOP"
         private const val CHANNEL = "session"

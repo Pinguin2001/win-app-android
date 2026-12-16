@@ -31,6 +31,7 @@ class BurrowRuntime private constructor(private val app: Context) {
     val proot = ProotRuntime(paths, logs)
     val images = ImageInstaller(app, paths, logs)
     val probes = ProbeSuite(proot)
+    val placementBench = PlacementBench(proot, paths)
     private val appVersion = app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
     val execProbe = ExecStrategyProbe(proot, paths.execStrategyCache, Build.FINGERPRINT, appVersion)
 
@@ -111,6 +112,20 @@ class BurrowRuntime private constructor(private val app: Context) {
         failed.isEmpty() to "${required.size - failed.size}/${required.size} passed" +
             (if (failed.isNotEmpty()) "; failed: ${failed.joinToString { "${it.name}[${it.strategy.label}]" }}" else "") +
             (if (optionalFailed.isNotEmpty()) "; optional failed: ${optionalFailed.joinToString { "${it.name}[${it.strategy.label}]" }}" else "")
+    }
+
+    /**
+     * CPU placement bench (measurement only): native vs proot `burrow-bench`, unpinned and pinned
+     * per cluster and to one core. Results go to `<external files>/m1-placement.json`.
+     */
+    fun runPlacementBench() = launchJob("placement bench") {
+        val strategy = selectStrategy()
+        val runs = placementBench.run(readCpuCapacities(), strategy)
+        app.getExternalFilesDir(null)?.let { File(it, "m1-placement.json").writeText(PlacementBench.toJson(runs)) }
+        for (line in PlacementBench.summary(runs)) logs.append(LogSource.RUNTIME, "placement $line")
+        val failed = runs.filterNot { it.exitCode == 0 && it.ops.isNotEmpty() }
+        failed.isEmpty() to "${runs.size - failed.size}/${runs.size} runs" +
+            if (failed.isNotEmpty()) "; failed: ${failed.joinToString { "${it.placement} ${it.mode}" }}" else ""
     }
 
     fun stop() {

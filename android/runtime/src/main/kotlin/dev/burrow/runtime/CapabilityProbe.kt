@@ -53,12 +53,7 @@ class CapabilityProbe(private val context: Context, private val paths: RuntimePa
         )
     }
 
-    private fun cpuCapacities(): List<Int> {
-        val n = Runtime.getRuntime().availableProcessors()
-        return (0 until n).mapNotNull { i ->
-            runCatching { File("/sys/devices/system/cpu/cpu$i/cpu_capacity").readText().trim().toInt() }.getOrNull()
-        }.takeIf { it.size == n } ?: List(n) { 1024 }
-    }
+    private fun cpuCapacities(): List<Int> = readCpuCapacities()
 
     private fun memoryMb(): Long {
         val am = context.getSystemService(ActivityManager::class.java)
@@ -124,4 +119,12 @@ class CapabilityProbe(private val context: Context, private val paths: RuntimePa
             )
         }.getOrElse { CapabilityReport.Avf(present = false, permissionsGranted = granted) }
     }
+}
+
+/** `cpu_capacity` of each CPU (index = CPU number); all 1024 when the kernel does not expose it. */
+fun readCpuCapacities(): List<Int> {
+    val n = Runtime.getRuntime().availableProcessors()
+    return (0 until n).mapNotNull { i ->
+        runCatching { File("/sys/devices/system/cpu/cpu$i/cpu_capacity").readText().trim().toInt() }.getOrNull()
+    }.takeIf { it.size == n } ?: List(n) { 1024 }
 }

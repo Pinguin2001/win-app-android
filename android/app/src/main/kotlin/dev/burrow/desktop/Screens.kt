@@ -81,6 +81,9 @@ fun HomeScreen(runtime: BurrowRuntime) {
                     }
                     OutlinedButton(enabled = running, onClick = { runtime.stop() }) { Text("Stop") }
                 }
+                OutlinedButton(enabled = image != null && !running, onClick = { SessionService.start(context, SessionService.ACTION_PLACEMENT_BENCH) }) {
+                    Text("CPU placement bench")
+                }
                 Text("Output appears in Logs.", style = MaterialTheme.typography.bodySmall)
             }
         }

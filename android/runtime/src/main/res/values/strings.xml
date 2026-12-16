@@ -5,6 +5,7 @@
     <string name="session_running">Linux session running</string>
     <string name="session_running_hello">Running a command in Linux…</string>
     <string name="session_running_probes">Running the compatibility probes…</string>
+    <string name="session_running_placement">Running the CPU placement bench…</string>
     <string name="session_installing">Installing the Linux image…</string>
     <string name="session_open">Open</string>
     <string name="session_stop">Stop</string>
