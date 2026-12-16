@@ -203,7 +203,7 @@ class BurrowRuntime private constructor(private val app: Context) {
      * compositor on [RuntimePaths.desktopSocket] (DisplayActivity starts it first) and the
      * full image. Runs until the session ends; [stop] asks it to log out first.
      */
-    fun runDesktop(shell: Shell) = launchJob("desktop ${shell.key}") {
+    fun runDesktop(shell: Shell, diagnose: Boolean = false) = launchJob(if (diagnose) "KWin diagnosis" else "desktop ${shell.key}") {
         val t0 = SystemClock.elapsedRealtime()
         val rootfs = paths.currentRootfs() ?: error("no image installed")
         if (!File(rootfs, DesktopSession.SESSION_START.removePrefix("/")).exists()) {
@@ -230,9 +230,11 @@ class BurrowRuntime private constructor(private val app: Context) {
                     // llvmpipe threads: the big and mid cores (Appendix D).
                     cpu?.let { it.big + it.mid } ?: Runtime.getRuntime().availableProcessors(),
                 )
+                logs.append(LogSource.RUNTIME, "desktop: phantom-process monitor ${phantomMonitor()}")
                 logs.append(LogSource.RUNTIME, "desktop: ${shell.key} shell, LANG=${env["LANG"]}, ${env["LP_NUM_THREADS"]} render threads; proot starting at +${SystemClock.elapsedRealtime() - t0} ms")
                 val r = proot.exec(
-                    listOf(DesktopSession.SESSION_START, shell.key), strategy,
+                    if (diagnose) listOf("/bin/sh", "-c", DesktopSession.KWIN_DIAGNOSIS) else listOf(DesktopSession.SESSION_START, shell.key),
+                    strategy, sigsysLog = BuildConfig.DEBUG,
                     identity = Identity.User(DesktopSession.UID, DesktopSession.UID), env = env,
                     timeoutMillis = 30L * 24 * 3600_000, fakeProc = paths.fakeProc,
                 )
@@ -247,6 +249,14 @@ class BurrowRuntime private constructor(private val app: Context) {
             BurrowSession.close(agent)
         }
     }
+
+    /** The phantom-process limit (SPEC §6.3): "on", "off" (disabled by the user) or "default". */
+    private fun phantomMonitor(): String =
+        when (android.provider.Settings.Global.getString(app.contentResolver, "settings_enable_monitor_phantom_procs")) {
+            "false" -> "off"
+            "true" -> "on"
+            else -> "default (on)"
+        }
 
     /** [stop], then [after] once the job has ended (at most ~12 s later). */
     fun stopThen(after: () -> Unit) {

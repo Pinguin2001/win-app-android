@@ -125,7 +125,7 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
 
 **Acceptance (SPEC §11)**
 - [x] §10.2 steps 1–4 pass in CI. **Local: PASS** ([log](spikes/evidence/m3/devhost-plasma-test.txt), [panel](spikes/evidence/m3/devhost-desktop.jpg), [Kickoff open](spikes/evidence/m3/devhost-launcher.jpg)): SessionReady 1.0 s after start, panel border detected, a click on the launcher opens Kickoff, logout gives `SessionExited 0`. **CI: PASS** (`integration` [run 49815775046](https://github.com/Pinguin2001/win-app-android/actions/runs/49815775046) and on d183b44, SessionReady 1.0 s; the image builds in the job when its cache is cold).
-- [ ] ⧗ On both devices, the panel appears (cold-start time with the `burrow-bench` phase split).
+- [ ] ⧗ On both devices, the panel appears (cold-start time with the `burrow-bench` phase split). **Tab S9 run 1: no panel**: kwin_wayland dies ~0.4 s after start ([log](spikes/evidence/m3/tab-s9-run1.txt)). Run 2 diagnoses it.
 - [ ] ⧗ Konsole, Dolphin, System Settings and an Xwayland app work.
 - [ ] ⧗ A scrolling Konsole goes onto an overlay layer; KWin steady CPU with overlays on and off.
 - [ ] ⧗ `apt install` of a new package works.
@@ -136,6 +136,13 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M3 run 2: KWin diagnosis (Tab S9)
+**Run 1 result** ([log](spikes/evidence/m3/tab-s9-run1.txt)): the image installed fine (10 s), and the agent connected 1.3 s after start. But kwin_wayland died ~0.4 s after each start: 11 starts in 4 s, then the session logged out cleanly, with no panel. It dies before KWin's crash handler is installed, so the log has no reason.
+1. Install `build/apk/burrow-m3-run2-debug.apk` over run 1 (the image stays).
+2. Home → **Diagnose KWin**. This runs `kwin_wayland` alone for 10 s against the host compositor. Then press Back.
+3. Share logs. Wanted: the `diag:` lines (the exit status, which names the signal if KWin was killed), `desktop: phantom-process monitor …`, and any `burrow-sigsys:` lines.
+4. Right after, `adb logcat -d | grep -iE "phantom|avc.*untrusted_app|Killing"` on the Tab S9 (`adb devices -l` should list it).
 
 ### M3 run 1: Plasma Desktop on the Tab S9 (proot)
 1. **Phantom-process limit off** (Plasma runs ~30 processes; Android kills "phantom" children beyond 32): `adb shell settings put global settings_enable_monitor_phantom_procs false`, or Developer options → *Disable child process restrictions*.

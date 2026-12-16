@@ -49,6 +49,27 @@ object DesktopSession {
     const val SOCKET_NAME = "burrow-0"
     const val SESSION_START = "/usr/lib/burrow/session-start"
 
+    /**
+     * Debug builds (M3 run 2): starts kwin_wayland alone, the way the session's wrapper does,
+     * and reports how it ends. In run 1 on the Tab S9 KWin died ~0.4 s after start, before its
+     * crash handler, 11 times; this shows the exit status (128 + signal when killed).
+     */
+    val KWIN_DIAGNOSIS = """
+        export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE KWIN_COMPOSE=Q QT_QUICK_BACKEND=software
+        export GLIBC_TUNABLES=glibc.pthread.rseq=0 QT_LOGGING_RULES='kwin_*.debug=true;qt.qpa.*=true'
+        mkdir -p "${'$'}XDG_RUNTIME_DIR" /tmp/.X11-unix /tmp/.ICE-unix; chmod 0700 "${'$'}XDG_RUNTIME_DIR"; chmod 1777 /tmp/.X11-unix /tmp/.ICE-unix
+        echo "diag: $(uname -srm), $(nproc) CPUs, uid $(id -u), $(grep -c ^processor /proc/cpuinfo 2>/dev/null) in cpuinfo"
+        echo "diag: open files $(ulimit -n), $(ls /proc | grep -c '^[0-9]') processes visible"
+        dbus-run-session -- sh -c '
+          kwin_wayland --socket diag-0 --no-lockscreen 2>&1 & p=${'$'}!
+          for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; kill -0 ${'$'}p 2>/dev/null || break; done
+          if kill -0 ${'$'}p 2>/dev/null; then echo "diag: kwin_wayland still running after 10 s (good)"; kill ${'$'}p; fi
+          wait ${'$'}p; rc=${'$'}?
+          if [ ${'$'}rc -gt 128 ]; then echo "diag: kwin_wayland exit status ${'$'}rc = killed by signal ${'$'}((rc - 128)) ($(kill -l ${'$'}((rc - 128)) 2>/dev/null))"; else echo "diag: kwin_wayland exit status ${'$'}rc"; fi
+          QT_QPA_PLATFORM=offscreen kwin_wayland --version 2>&1 | head -3; echo "diag: kwin_wayland --version exit ${'$'}?"
+        '
+    """.trimIndent()
+
     fun guestEnv(shell: Shell, locale: Locale, timeZone: String, renderThreads: Int): Map<String, String> = mapOf(
         "XDG_RUNTIME_DIR" to GUEST_RUNTIME_DIR,
         "WAYLAND_DISPLAY" to SOCKET_NAME,

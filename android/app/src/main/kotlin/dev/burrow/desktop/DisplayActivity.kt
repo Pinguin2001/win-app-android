@@ -174,7 +174,7 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         shell?.let {
             // The session runs in the foreground service so it outlives this window.
-            SessionService.start(this, SessionService.ACTION_DESKTOP, shell = it)
+            SessionService.start(this, SessionService.ACTION_DESKTOP, shell = it, diagnose = intent.getBooleanExtra(EXTRA_DIAGNOSE, false))
             return true
         }
         val command = intent.getStringArrayExtra(EXTRA_COMMAND)?.toList() ?: listOf("weston-simple-shm")
@@ -335,16 +335,18 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         private const val EXTRA_COMMAND = "command"
         private const val EXTRA_TOUCH_MODE = "touchMode"
         private const val EXTRA_SHELL = "shell"
+        private const val EXTRA_DIAGNOSE = "diagnose"
 
         /** SPEC §6.8 defaults for the Desktop shell: Tablet on tablets, Touchpad on phones. */
         fun defaultTouchMode(context: Context): TouchMode =
             if (context.resources.configuration.smallestScreenWidthDp >= 600) TouchMode.TABLET else TouchMode.TOUCHPAD
 
         /** The Plasma session (M3) in [shell]. */
-        fun startDesktop(context: Context, touchMode: TouchMode, shell: Shell) {
+        fun startDesktop(context: Context, touchMode: TouchMode, shell: Shell, diagnose: Boolean = false) {
             context.startActivity(
                 Intent(context, DisplayActivity::class.java)
                     .putExtra(EXTRA_SHELL, shell.key)
+                    .putExtra(EXTRA_DIAGNOSE, diagnose)
                     .putExtra(EXTRA_TOUCH_MODE, touchMode.name),
             )
         }

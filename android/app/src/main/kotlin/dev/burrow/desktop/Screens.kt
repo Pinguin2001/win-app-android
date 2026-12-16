@@ -117,9 +117,16 @@ fun HomeScreen(runtime: BurrowRuntime) {
                         }, label = { Text(label) })
                     }
                 }
-                Button(enabled = image != null && !running, onClick = {
-                    DisplayActivity.startDesktop(context, touchMode, Shell.resolve(shellPref, smallestWidth))
-                }) { Text("Start desktop") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = image != null && !running, onClick = {
+                        DisplayActivity.startDesktop(context, touchMode, Shell.resolve(shellPref, smallestWidth))
+                    }) { Text("Start desktop") }
+                    if (runtime.sideloadAllowed) {
+                        OutlinedButton(enabled = image != null && !running, onClick = {
+                            DisplayActivity.startDesktop(context, touchMode, Shell.DESKTOP, diagnose = true)
+                        }) { Text("Diagnose KWin") }
+                    }
+                }
                 Text("Needs the full image (Install image from file). Back or Stop logs out.", style = MaterialTheme.typography.bodySmall)
                 Text("Host compositor (M2)", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

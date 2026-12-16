@@ -1,0 +1,23 @@
+M3 run 1, Galaxy Tab S9+ (proot, strategy A), image dev-1e5a4bb75074 (CI rootfs-full-arm64, run 49826996798)
+In-app log, condensed (owner's paste, 2026-12-16):
+
+image: copied 512 MiB, SHA-256 1e5a4bb7…2698 matches its SHA256SUMS; installed in 10148 ms
+  (2.19 GB, 58269 files, 2793 ELF, 29013 symlinks)
+compositor: 2800x1752 at scale 1.7083334, 120 Hz; touch: Tablet; keyboard layout: de
+DNS: fe80::1%wlan0, 192.168.2.1
+desktop: desktop shell, LANG=en_US.UTF-8, 5 render threads; proot starting at +103 ms
+GUEST burrow-agent: session startplasma-wayland started
+desktop: agent 0.1.0 connected at +1312 ms
+GUEST … systemd1 activation failures (expected: no systemd), xdg-desktop-portal up,
+GUEST fuse: failed to open /dev/fuse: Permission denied (document portal; expected)
+GUEST Failed to gain real time thread priority … (11 times, ~0.4 s apart: 1797435536035 … 1797435539971)
+GUEST qt.qpa.wayland: Loading shell integration failed (KSplash etc.: no compositor on wayland-0)
+GUEST startplasma-wayland: Shutting down…
+GUEST burrow-agent: session exited with 0
+desktop desktop: session ended: exit 0, SessionExited 0   (6.6 s after proot start)
+
+Reading: "Failed to gain real time thread priority" is kwin_wayland's first output (main_wayland.cpp,
+gainRealTime). kwin_wayland_wrapper restarts KWin on a non-zero exit and gives up after 10 restarts:
+11 starts = KWin died ~0.4 s after each start, after gainRealTime and before KCrash::initialize
+(no KCrash output), i.e. in QApplication construction. No panel. Cause unknown: run 2 runs KWin
+alone and reports its exit status (signal), logs the phantom-process setting and SIGSYS traps.
