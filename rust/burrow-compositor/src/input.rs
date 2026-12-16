@@ -3,9 +3,10 @@
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, TouchSlot};
 use smithay::input::keyboard::FilterResult;
 use smithay::input::pointer::{
-    AxisFrame, ButtonEvent, CursorImageStatus, MotionEvent, RelativeMotionEvent,
+    AxisFrame, ButtonEvent, CursorImageStatus, MotionEvent, PointerHandle, RelativeMotionEvent,
 };
 use smithay::input::touch::{DownEvent, MotionEvent as TouchMotionEvent, UpEvent};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};
 
@@ -21,6 +22,48 @@ pub enum ScrollSource {
 }
 
 impl Compositor {
+    /// Surfaces appear and vanish under a pointer that does not move: KWin moves its panel
+    /// on and off an overlay subsurface when the hover highlight repaints it. Before a button
+    /// or a scroll, the focus is picked again, as a motion to the same place would, so the
+    /// event reaches what is under the pointer now and not a surface that was unmapped.
+    fn refocus_pointer(&mut self, pointer: &PointerHandle<crate::State>, time: u32) {
+        let location = pointer.current_location();
+        let focus = surface_under(&self.state, location);
+        if focus.as_ref().map(|(s, _)| s) == pointer.current_focus().as_ref() {
+            return;
+        }
+        self.move_pointer(pointer, focus, location, time);
+        pointer.frame(&mut self.state);
+    }
+
+    /// `wl_pointer.motion` to `location`. On entering a surface, the motion follows the enter:
+    /// KWin's nested backend takes the position only from motion events, so crossing onto
+    /// one of its overlay subsurfaces (the panel) left its pointer where it was and the next
+    /// click went to the old position.
+    fn move_pointer(
+        &mut self,
+        pointer: &PointerHandle<crate::State>,
+        focus: Option<(WlSurface, Point<f64, Logical>)>,
+        location: Point<f64, Logical>,
+        time: u32,
+    ) {
+        let entering =
+            focus.is_some() && focus.as_ref().map(|(s, _)| s) != pointer.current_focus().as_ref();
+        let event = |serial| MotionEvent {
+            location,
+            serial,
+            time,
+        };
+        pointer.motion(
+            &mut self.state,
+            focus.clone(),
+            &event(SERIAL_COUNTER.next_serial()),
+        );
+        if entering {
+            pointer.motion(&mut self.state, focus, &event(SERIAL_COUNTER.next_serial()));
+        }
+    }
+
     fn to_logical(&self, x: f64, y: f64) -> Point<f64, Logical> {
         (x / self.state.scale, y / self.state.scale).into()
     }
@@ -58,17 +101,12 @@ impl Compositor {
             delta_unaccel: delta,
             utime: time as u64 * 1000,
         };
-        let event = MotionEvent {
-            location,
-            serial: SERIAL_COUNTER.next_serial(),
-            time,
-        };
         if focus.is_none() && !matches!(self.state.cursor, CursorImageStatus::Named(_)) {
             // Over no client: the host's own arrow, not the last client's cursor.
             self.state.cursor = CursorImageStatus::default_named();
             self.state.cursor_dirty = true;
         }
-        pointer.motion(&mut self.state, focus.clone(), &event);
+        self.move_pointer(&pointer, focus.clone(), location, time);
         if delta != (0.0, 0.0).into() {
             pointer.relative_motion(&mut self.state, focus, &relative);
         }
@@ -82,6 +120,7 @@ impl Compositor {
         let Some(pointer) = self.state.seat.get_pointer() else {
             return;
         };
+        self.refocus_pointer(&pointer, time);
         let serial = SERIAL_COUNTER.next_serial();
         if pressed {
             let location = pointer.current_location();
@@ -121,6 +160,7 @@ impl Compositor {
         let Some(pointer) = self.state.seat.get_pointer() else {
             return;
         };
+        self.refocus_pointer(&pointer, time);
         let source = match source {
             ScrollSource::Wheel => AxisSource::Wheel,
             ScrollSource::Finger => AxisSource::Finger,

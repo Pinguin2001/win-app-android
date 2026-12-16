@@ -35,7 +35,10 @@ if [ -n "${BURROW_BUILD_CA:-}" ]; then
 fi
 docker run --rm "${extra[@]}" -v "$work:/work" -w /work \
   -e KWIN_VERSION="$KWIN_VERSION" -e BURROW_SUFFIX="$BURROW_SUFFIX" -e SNAPSHOT="$snapshot" \
+  -e OWNER="$(id -u):$(id -g)" \
   debian:testing bash -euo pipefail -c '
+    # The tree goes back to the caller (a non-root CI runner must move and delete it).
+    trap "chown -R \$OWNER /work" EXIT
     # Without a proxy CA, plain http: the base image has no trust store, and apt checks the
     # Release signatures either way.
     scheme=http; [ -n "${BURROW_CA:-}" ] && scheme=https

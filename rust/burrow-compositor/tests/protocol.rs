@@ -161,6 +161,11 @@ struct App {
     released: u32,
     pointer_enter: Option<(f64, f64)>,
     pointer_serial: Option<u32>,
+    /// The surface the pointer is on (enter/leave), and each button with the surface it went to.
+    pointer_surface: Option<wl_surface::WlSurface>,
+    buttons: Vec<(Option<wl_surface::WlSurface>, u32)>,
+    /// `wl_pointer.motion` positions since the last enter.
+    motions: Vec<(f64, f64)>,
     keys: Vec<(u32, bool)>,
     keymap_size: u32,
     keymaps: u32,
@@ -351,15 +356,30 @@ impl Dispatch<wl_pointer::WlPointer, ()> for App {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_pointer::Event::Enter {
-            serial,
-            surface_x,
-            surface_y,
-            ..
-        } = event
-        {
-            app.pointer_enter = Some((surface_x, surface_y));
-            app.pointer_serial = Some(serial);
+        match event {
+            wl_pointer::Event::Enter {
+                serial,
+                surface,
+                surface_x,
+                surface_y,
+            } => {
+                app.pointer_enter = Some((surface_x, surface_y));
+                app.pointer_serial = Some(serial);
+                app.pointer_surface = Some(surface);
+                app.motions.clear();
+            }
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => app.motions.push((surface_x, surface_y)),
+            wl_pointer::Event::Leave { .. } => app.pointer_surface = None,
+            wl_pointer::Event::Button {
+                button,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => app.buttons.push((app.pointer_surface.clone(), button)),
+            _ => {}
         }
     }
 }
@@ -743,6 +763,51 @@ fn pointer_and_keyboard_reach_the_mapped_toplevel() {
         client.wait(|a| a.keys.len() == 2);
         assert_eq!(client.app.keys, vec![(30, true), (30, false)]);
     }
+    drop(client.conn);
+}
+
+/// Nested KWin puts its panel on an overlay subsurface. Entering it must come with a motion
+/// (KWin ignores the enter position), and when the subsurface unmaps under a pointer that did
+/// not move, a click must reach what is there now.
+#[test]
+fn entering_a_subsurface_sends_motion_and_a_click_after_it_unmaps_reaches_the_parent() {
+    let server = Server::start((1280, 800), 1.0);
+    let mut client = Client::connect(&server);
+    let seat: wl_seat::WlSeat = client.bind(9);
+    client.wait(|a| a.seat_caps.is_some());
+    let _pointer = seat.get_pointer(&client.qh, ());
+    let (parent, _xdg) = toplevel(&mut client);
+    let compositor: wl_compositor::WlCompositor = client.bind(6);
+    let subcompositor: wl_subcompositor::WlSubcompositor = client.bind(1);
+    let child = compositor.create_surface(&client.qh, ());
+    let sub = subcompositor.get_subsurface(&child, &parent, &client.qh, ());
+    sub.set_position(100, 50);
+    sub.set_desync();
+    let small = shm_buffer(&client, 20, 10, [0, 255, 0, 0]);
+    child.attach(Some(&small), 0, 0);
+    child.damage_buffer(0, 0, 20, 10);
+    child.commit();
+    let big = shm_buffer(&client, 640, 400, [0, 0, 255, 0]);
+    parent.attach(Some(&big), 0, 0);
+    parent.damage_buffer(0, 0, 640, 400);
+    parent.commit();
+    client.roundtrip();
+    server.vsync();
+
+    server.run(|c, _| c.pointer_motion(105.0, 55.0, 1));
+    client.wait(|a| a.pointer_surface.is_some() && !a.motions.is_empty());
+    assert_eq!(client.app.pointer_surface.as_ref(), Some(&child));
+    // Nested KWin reads positions from motion only: the enter is followed by one.
+    assert_eq!(client.app.motions, vec![(5.0, 5.0)]);
+
+    // The subsurface unmaps; the pointer stays where it is and clicks.
+    child.attach(None, 0, 0);
+    child.commit();
+    client.roundtrip();
+    server.vsync();
+    server.run(|c, _| c.pointer_button(0x110, true, 2));
+    client.wait(|a| !a.buttons.is_empty());
+    assert_eq!(client.app.buttons, vec![(Some(parent.clone()), 0x110)]);
     drop(client.conn);
 }
 

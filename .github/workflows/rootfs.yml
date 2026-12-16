@@ -61,6 +61,7 @@ jobs:
           key: kwin-deb-arm64-${{ hashFiles('rootfs/SNAPSHOT', 'rootfs/debian/build-kwin-deb.sh', 'rootfs/apt/pin-plasma-6.8.sh', 'patches/kwin/*.patch') }}
       - name: Burrow KWin (full profile)
         if: env.PROFILE == 'full'
+        shell: bash  # -eo pipefail: a failed build must fail the step, not just tee
         run: rootfs/debian/build-kwin-deb.sh --out build/kwin-deb | tee "$RUNNER_TEMP/kwin-debs"
       - name: Build (and sign when publishing)
         env:

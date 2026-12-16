@@ -48,6 +48,8 @@ ci/plasma-proot-sim.sh [FULL_AMD64_TARBALL]
 native/build-xkbcommon-android.sh
 # Devhost integration test (Plasma; M3, SPEC §10.2 steps 1–4; docker; first run builds the full amd64 image, ~7 min)
 ci/devhost-plasma-test.sh [IMAGE_TARBALL]
+# Burrow's KWin 6.8 .debs for the host arch (ADR-0010; docker, ~25 min, cached under build/kwin-deb; prints the .deb paths)
+rootfs/debian/build-kwin-deb.sh [--out DIR]
 # Rootfs (burrow-guest .deb: rootfs/debian/build-guest-deb.sh --arch arm64|amd64 --out DIR)
 rootfs/build.sh --arch arm64 [--profile base|full] [--deb FILE.deb]... --out out/rootfs [--sign KEY]   # docker + host qemu-user binfmt (F flag); mmdebstrap runs in rootfs/Dockerfile.builder; behind a TLS-intercepting proxy set BURROW_BUILD_CA=<pem>
 ci/check-apk-size.sh <apk> [MAX_MB]              # APK size budget (default 30 MB)

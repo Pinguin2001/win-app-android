@@ -126,7 +126,11 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
   - `rootfs/debian/build-kwin-deb.sh`: Debian's `kwin 4:6.8.4-1` + `patches/kwin` as `4:6.8.4-1+burrow1`; both patches apply to Debian's source.
   - `rootfs/build.sh` full profile: experimental + pin, `--deb` files installed in one `dpkg -i`.
   - `sigsys-sim` refuses the uevent netlink socket with EACCES, like Android. `ci/sigsys-sim.sh`: PASS.
-  - Open: amd64 package + image build, devhost-plasma-test and plasma-proot-sim on 6.8, CI wiring, device run 4.
+  - amd64 KWin packages built locally (24 min, 4 packages, marker included). Full amd64 image with Plasma 6.8: 558 MB compressed, 975 packages. It needed `libgles2`: KWin's GL path dlopens `libGLESv2.so.2`, which the 6.7.4 QPainter image never loaded.
+  - **devhost-plasma-test on 6.8: PASS** ([log](spikes/evidence/m3/devhost-plasma68-test.txt), [desktop](spikes/evidence/m3/plasma68-devhost-desktop.jpg)): SessionReady 1.3 s, panel, Kickoff, logout.
+  - **plasma-proot-sim on 6.8 with the uevent socket refused: PASS** ([log](spikes/evidence/m3/plasma68-proot-sim.txt), [Kickoff](spikes/evidence/m3/plasma68-proot-sim-launcher.jpg)): SessionReady 3.6 s and panel 8.3 s warm (6.7.4: 4.0 s / 8.5 s). With no uevent socket, only KWin (patched: "No udev monitor, GPU hotplug is disabled") and Solid's UdevQt ("unable to create udev monitor connection", handled) noticed. Nothing else in the session crashed.
+  - Found and fixed on the way: clicks on the panel went to the desktop. KWin's patched panel sits on an overlay subsurface. Crossing onto it gives only `wl_pointer.enter`, and KWin's nested backend takes positions only from `motion`. The host now sends a motion after each enter, and it re-picks the focus before a button or scroll when the surface under a still pointer changed (`entering_a_subsurface_sends_motion_and_a_click_after_it_unmaps_reaches_the_parent`).
+  - Open: CI (arm64 image, integration on 6.8), device run 4.
 
 **Acceptance (SPEC §11)**
 - [x] §10.2 steps 1–4 pass in CI. **Local: PASS** ([log](spikes/evidence/m3/devhost-plasma-test.txt), [panel](spikes/evidence/m3/devhost-desktop.jpg), [Kickoff open](spikes/evidence/m3/devhost-launcher.jpg)): SessionReady 1.0 s after start, panel border detected, a click on the launcher opens Kickoff, logout gives `SessionExited 0`. **CI: PASS** (`integration` [run 49815775046](https://github.com/Pinguin2001/win-app-android/actions/runs/49815775046) and on d183b44, SessionReady 1.0 s; the image builds in the job when its cache is cold).

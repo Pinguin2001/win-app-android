@@ -1,0 +1,20 @@
+# ci/plasma-proot-sim.sh on the Plasma 6.8 image (Burrow's KWin), sigsys-sim refusing the uevent netlink socket
+## first run (fresh extraction, locale compiled once)
+PASS  SessionReady at 6007 ms (KWin's first frame at 39 ms; agent: 4213 ms)
+PASS  panel at 10903 ms (edge 1.000 at y=1072)
+      cold start: proot start → KWin first frame 39 ms → SessionReady 6007 ms → panel 10903 ms
+PASS  launcher opened (1.000 of its region changed; /home/user/win-app-android/build/plasma-proot-sim/launcher.png)
+PASS  logout: SessionExited 0
+      SIGSYS first occurrences: 269 log lines
+plasma-proot-sim: PASS
+## second run
+PASS  SessionReady at 3573 ms (KWin's first frame at 33 ms; agent: 3355 ms)
+PASS  panel at 8255 ms (edge 1.000 at y=1072)
+      cold start: proot start → KWin first frame 33 ms → SessionReady 3573 ms → panel 8255 ms
+PASS  launcher opened (1.000 of its region changed; /home/user/win-app-android/build/plasma-proot-sim/launcher.png)
+PASS  logout: SessionExited 0
+      SIGSYS first occurrences: 258 log lines
+plasma-proot-sim: PASS
+## udev lines in the session log
+      3 UdevQt: unable to create udev monitor connection
+      1 kwin_core: No udev monitor, GPU hotplug is disabled
