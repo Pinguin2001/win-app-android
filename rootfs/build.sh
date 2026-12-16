@@ -48,7 +48,9 @@ work="$(mktemp -d -p "$root/build" rootfs-work.XXXXXX)"; trap 'rm -rf "$work"' E
 rfs="$work/rootfs"
 deb_hooks=()
 if [ ${#debs[@]} -gt 0 ]; then
-  deb_hooks+=(--customize-hook='mkdir -p "$1/tmp/burrow-debs"' --customize-hook="copy-in ${debs[*]} /tmp/burrow-debs" \
+  # The hooks run in the builder container, which mounts the repository at the same path, so
+  # a plain cp reaches the files (copy-in's tar stream failed on non-root CI runners).
+  deb_hooks+=(--customize-hook="mkdir -p \"\$1/tmp/burrow-debs\" && cp ${debs[*]@Q} \"\$1/tmp/burrow-debs/\"" \
     --customize-hook='chroot "$1" sh -c "dpkg -i /tmp/burrow-debs/*.deb" && rm -r "$1/tmp/burrow-debs"')
 fi
 suites=("deb $mirror testing main")

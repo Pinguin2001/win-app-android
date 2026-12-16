@@ -146,6 +146,16 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
 
+### M3 run 4: Plasma 6.8 with Burrow's KWin (Tab S9)
+**Run 3 result** ([log](spikes/evidence/m3/tab-s9-run3.txt)): stock KWin 6.7.4 dereferences a null udev monitor, because Android denies apps the uevent netlink socket. The owner chose to move to Plasma 6.8 with our patched KWin ([ADR-0010](adr/0010-plasma-6.8-from-experimental.md)). Both desktop sims pass with that socket refused.
+1. Download the `rootfs-full-arm64` artifact of the newest green `rootfs` run on this branch (zip, ~530 MB).
+2. Install `build/apk/burrow-m3-run4-debug.apk` over run 3. It carries a host compositor fix: clicks on KWin's overlay panel used to land on the desktop.
+3. Home → **Install image from file** → pick the zip; wait for "installed dev-…".
+4. Home → **Diagnose KWin** (expected: `kwin_wayland still running after 10 s (good)`), then Back.
+5. Home → Plasma (M3): **Desktop**, **Start desktop**. Expected: wallpaper, then the panel, within ~10–20 s.
+6. With the mouse, click the launcher (bottom left) and open Konsole, Dolphin and System Settings. Type in Konsole (German layout).
+7. Back (logout), then share the logs. Wanted: the cold-start lines (agent connected, SessionReady), any `burrow-sigsys:` lines other than `set_robust_list`, and screenshots of the desktop and Kickoff.
+
 ### M3 run 3: KWin crash backtrace (Tab S9)
 **Run 2 result** ([log](spikes/evidence/m3/tab-s9-run2.txt)): `kwin_wayland` dies of **SIGSEGV** ~0.5 s after start. That happens during Qt application setup, after the QPA plugin loaded and before KWin's crash handler exists. It is not a phantom-process kill (none in logcat) and not a SIGSYS trap.
 1. Install `build/apk/burrow-m3-run3-debug.apk` over run 2 (the image stays).
