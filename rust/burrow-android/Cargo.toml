@@ -12,6 +12,7 @@ name = "burrow_host"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+burrow-compositor = { version = "0.1.0", path = "../burrow-compositor" }
 burrow-runtime = { version = "0.1.0", path = "../burrow-runtime" }
 jni = "0.22.5"
 serde_json = "1.0.157"

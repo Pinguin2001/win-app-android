@@ -40,18 +40,26 @@ struct Seen {
 struct Recorder {
     frames: Vec<Vec<Seen>>,
     current: Vec<Seen>,
+    /// Decline every content update (a presenter with no free buffer).
+    decline: bool,
+    declined: u32,
 }
 
 impl Presenter for Recorder {
     fn begin(&mut self, _output: Size<i32, Physical>) {
         self.current.clear();
     }
-    fn layer(&mut self, layer: &Layer, content: Option<ShmContent<'_>>) {
+    fn layer(&mut self, layer: &Layer, content: Option<ShmContent<'_>>) -> bool {
+        if self.decline && content.is_some() {
+            self.declined += 1;
+            return false;
+        }
         self.current.push(Seen {
             layer: *layer,
             damage: content.as_ref().map(|c| c.damage.to_vec()),
             first_pixel: content.as_ref().map(|c| c.data[..4].try_into().unwrap()),
         });
+        true
     }
     fn end(&mut self) -> bool {
         self.frames.push(std::mem::take(&mut self.current));
@@ -550,6 +558,33 @@ fn shm_commit_reaches_presenter_with_damage_only() {
 
     // Nothing changed: no frame.
     assert!(server.vsync().is_empty());
+}
+
+#[test]
+fn declined_content_comes_again_next_frame() {
+    let server = Server::start((1280, 800), 1.0);
+    let mut client = Client::connect(&server);
+    let (surface, _xdg) = toplevel(&mut client);
+    let buffer = shm_buffer(&client, 64, 32, [1, 2, 3, 0]);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.damage_buffer(0, 0, 64, 32);
+    surface.commit();
+    client.roundtrip();
+    server.run(|_, r| r.decline = true);
+    assert!(
+        server.vsync().is_empty(),
+        "the declined layer is not in the frame"
+    );
+    // The compositor asks for another frame and passes the same damage again.
+    assert!(server.run(|c, r| {
+        r.decline = false;
+        c.needs_frame() && r.declined == 1
+    }));
+    let seen = server.vsync();
+    assert_eq!(
+        seen[0].damage.as_deref(),
+        Some(&[Rectangle::new((0, 0).into(), (64, 32).into())][..])
+    );
 }
 
 #[test]

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Tiny arm64 test rootfs for the instrumented test and the M1 "hello" (SPEC §10.3):
 # glibc, bash, dash, busybox applets, and Burrow's guest test binaries in /opt/burrow-tests
-# (sigsys-probe, exec-probe, burrow-bench). M2 adds foot and weston-simple-shm.
+# (sigsys-probe, exec-probe, burrow-bench); for the host compositor (M2) foot and
+# weston-simple-shm. weston-simple-shm is taken alone from the weston package (it only needs
+# libwayland-client): weston's full closure (Mesa, LLVM, …) would make this image ~150 MB.
 #
 # Built with mmdebstrap's "extract" variant from a pinned snapshot of Debian testing
 # (ADR-0003): packages are only unpacked, no maintainer script runs, so no qemu is needed.
@@ -45,11 +47,27 @@ cp "$root/rust/target/$rust_target/release/burrow-bench" "$gen/"
 
 rfs="$work/rootfs"
 "$root/rootfs/mmdebstrap.sh" --quiet --variant=extract --architectures="$arch" \
-  --include=base-files,libc6,libgcc-s1,bash,dash,busybox \
+  --include=base-files,libc6,libgcc-s1,bash,dash,busybox,foot,fonts-dejavu-core,libwayland-client0 \
   --keyring="$("$root/rootfs/keyring.sh")" \
-  --aptopt='Acquire::Check-Valid-Until "false"' \
+  --aptopt='Acquire::Check-Valid-Until "false"' --skip=cleanup/apt/lists \
   testing "$rfs" "$mirror"
 "$root/rootfs/mmdebstrap.sh" --chown-to-caller "$rfs"
+
+# Single files from packages whose dependencies we do not want, from the .debs named in the
+# apt lists mmdebstrap verified (signed Release → Packages → SHA-256 of the .deb):
+# weston-simple-shm (needs only libwayland-client) and the C.UTF-8 locale from libc-bin
+# (LANG=C.UTF-8 in every guest command; foot refuses to start without a UTF-8 locale).
+deb_field() { awk -v RS= -v p="$2" -v f="$3" '$0 ~ "(^|\n)Package: " p "\n" { n = split($0, l, "\n"); for (i = 1; i <= n; i++) if (l[i] ~ "^" f ": ") { sub("^" f ": ", "", l[i]); print l[i] } }' "$1"; }
+extract_from_deb() { # package path-in-package
+  local pkgs file sha
+  pkgs="$(ls "$rfs"/var/lib/apt/lists/*_main_binary-"$arch"_Packages)"
+  file="$(deb_field "$pkgs" "$1" Filename)"; sha="$(deb_field "$pkgs" "$1" SHA256)"
+  curl -sSfL -o "$work/$1.deb" "$mirror/$file"
+  echo "$sha  $work/$1.deb" | sha256sum -c --quiet
+  dpkg-deb --fsys-tarfile "$work/$1.deb" | tar -x -C "$rfs" "$2"
+}
+extract_from_deb weston ./usr/bin/weston-simple-shm
+extract_from_deb libc-bin ./usr/lib/locale/C.utf8
 
 # busybox applets the probes and the M1 hello use (no maintainer script ran to install them).
 # /usr/bin/env is required: proot runs every guest command through `env -i`.
@@ -65,7 +83,13 @@ printf 'root:x:0:\nuser:x:1000:\n' > "$rfs/etc/group"
 echo "burrow-test" > "$rfs/etc/hostname"
 # Drop what a test rootfs never needs.
 rm -rf "$rfs/usr/share/doc" "$rfs/usr/share/man" "$rfs/usr/share/info" "$rfs/usr/share/locale" \
-       "$rfs/var/cache/apt" "$rfs/var/lib/apt/lists"
+       "$rfs/var/cache/apt" "$rfs/var/lib/apt/lists" "$rfs/usr/lib/$(ls "$rfs/usr/lib" | grep -- '-linux-gnu$')/gconv"
+# Terminfo: foot's own entries and the basics only (the full database is 7.7 MB).
+for d in "$rfs/usr/share/terminfo" "$rfs/usr/lib/terminfo" "$rfs/etc/terminfo"; do
+  [ -d "$d" ] || continue
+  find "$d" \( -type f -o -type l \) \
+    | { grep -Ev '/(foot|foot\+base|foot-direct|xterm|xterm-256color|dumb|linux|vt100)$' || true; } | xargs -r rm -f
+done
 
 name="test-rootfs-$arch.tar.zst"
 tar --sort=name --numeric-owner --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" \

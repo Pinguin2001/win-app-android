@@ -171,6 +171,7 @@ impl Compositor {
             scale: 1.0,
             started: Instant::now(),
             dirty: true,
+            retry: false,
             focus_on_map: None,
             pending_feedback: Vec::new(),
         };
@@ -242,6 +243,12 @@ impl Compositor {
         self.state.dirty = true;
     }
 
+    /// Asks for a frame although nothing changed (the presenter got a new display surface and
+    /// must put its layers there again).
+    pub fn request_frame(&mut self) {
+        self.state.dirty = true;
+    }
+
     /// Whether the host should schedule a vsync: content changed or clients wait for a frame.
     pub fn needs_frame(&self) -> bool {
         self.state.dirty
@@ -265,7 +272,8 @@ impl Compositor {
         let time = time.unwrap_or(now);
         self.seq += 1;
         scene::frame_done(&mut self.state, time, self.refresh, self.seq);
-        self.state.dirty = false;
+        // A layer the presenter could not take yet needs another frame.
+        self.state.dirty = std::mem::take(&mut self.state.retry);
         let _ = self.display.flush_clients();
     }
 

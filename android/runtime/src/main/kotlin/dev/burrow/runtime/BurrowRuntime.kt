@@ -128,6 +128,20 @@ class BurrowRuntime private constructor(private val app: Context) {
             if (failed.isNotEmpty()) "; failed: ${failed.joinToString { "${it.placement} ${it.mode}" }}" else ""
     }
 
+    /** The host compositor's socket (M2): `/run/wayland-0` in the guest, where `/run` is [RuntimePaths.run]. */
+    val waylandSocket: File get() = File(paths.run, WAYLAND_SOCKET).also { paths.run.mkdirs() }
+
+    /**
+     * M2: runs a Wayland client from the installed image (e.g. `weston-simple-shm`, `foot`)
+     * against the host compositor. Runs until it exits or [stop] is called.
+     */
+    fun runWaylandClient(command: List<String>) = launchJob("wayland ${command.first()}") {
+        val strategy = selectStrategy()
+        val env = mapOf("WAYLAND_DISPLAY" to "/run/$WAYLAND_SOCKET", "XDG_RUNTIME_DIR" to "/run")
+        val r = proot.exec(command, strategy, env = env, timeoutMillis = 24 * 3600_000L)
+        r.ok to "exit ${r.exitCode} after ${r.millis} ms"
+    }
+
     fun stop() {
         current?.cancel()
     }
@@ -160,6 +174,7 @@ class BurrowRuntime private constructor(private val app: Context) {
     }
 
     companion object {
+        const val WAYLAND_SOCKET = "wayland-0"
         @Volatile private var instance: BurrowRuntime? = null
         fun get(context: Context): BurrowRuntime =
             instance ?: synchronized(this) { instance ?: BurrowRuntime(context.applicationContext).also { instance = it } }

@@ -69,6 +69,8 @@ pub struct State {
     pub(crate) started: Instant,
     /// Something changed since the last frame: a commit, a new or removed surface, a resize.
     pub(crate) dirty: bool,
+    /// The presenter declined a layer's content in the last frame (see `Presenter::layer`).
+    pub(crate) retry: bool,
     /// Newest toplevel, to get the keyboard once it maps (focus before the first configure
     /// crashes some clients, e.g. foot 1.16).
     pub(crate) focus_on_map: Option<WlSurface>,

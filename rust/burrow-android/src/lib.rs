@@ -11,6 +11,14 @@
 // This crate is Burrow's FFI module, the one place that is allowed (CLAUDE.md).
 #![allow(unsafe_code)]
 
+#[cfg(target_os = "android")]
+mod display;
+#[cfg(target_os = "android")]
+mod ndk;
+#[cfg(target_os = "android")]
+mod presenter;
+pub mod swapchain;
+
 use burrow_runtime::{image, proot::ProotSpec};
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JClass, JObject, JString};
@@ -20,7 +28,7 @@ use std::path::Path;
 /// Errors cross into Java as `RuntimeException`s carrying this message.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-pub struct BridgeError(String);
+pub struct BridgeError(pub(crate) String);
 
 impl From<jni::errors::Error> for BridgeError {
     fn from(e: jni::errors::Error) -> Self {
@@ -28,7 +36,7 @@ impl From<jni::errors::Error> for BridgeError {
     }
 }
 
-fn err(e: impl std::fmt::Display) -> BridgeError {
+pub(crate) fn err(e: impl std::fmt::Display) -> BridgeError {
     BridgeError(e.to_string())
 }
 

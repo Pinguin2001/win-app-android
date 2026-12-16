@@ -77,9 +77,13 @@ Cadence chosen by the owner: an early APK as soon as `weston-simple-shm` shows o
 - [x] Input API in physical pixels: absolute pointer, buttons, axis (v120, finger stop), keys by evdev code (`+8` for XKB), touch down/motion/up/frame/cancel; click-to-focus; keyboard focus once a toplevel maps (focus before the first configure crashes foot 1.16).
 - [x] `burrow-devhost` (headless): calloop loop, simulated vsync with absolute deadlines, headless presenter doing the same per-layer damage copy as the Android swapchains (composited only for screenshots), PNG screenshots, control socket (`motion`, `button`, `axis`, `key`, `touch-*`, `resize`, `layers`, `stats`, `screenshot`, `quit`).
 - [ ] winit window for devhost (not needed for tests; later).
-- [ ] Android presenter (`burrow-android`): child `ASurfaceControl` per layer, damage-copy AHB swapchains on a presenter thread (§6.6 Threading), Choreographer pacing, `setOnComplete` → presentation feedback; GLES fallback presenter. libxkbcommon cross-built with the NDK + XKB data in the APK.
-- [ ] Test rootfs gains `foot` and `weston-simple-shm` / `weston-subsurfaces`; the compositor socket is bound into the guest.
-- [ ] Appendix A input extensions (`zwp_relative_pointer_v1`, `zwp_pointer_constraints_v1`, `zwp_pointer_gestures_v1`) and the `PointerIcon` cursor: input APK step.
+- [x] Android presenter, first cut (`burrow-android`: `ndk.rs` bindings, `presenter.rs`, `display.rs`): one child `ASurfaceControl` per layer under a root created from the `SurfaceView`'s window; per-layer damage-copy `AHardwareBuffer` swapchain (≤ 3 buffers, `CPU_WRITE_OFTEN | GPU_SAMPLED_IMAGE | COMPOSER_OVERLAY`, RGBA/RGBX, ABGR/XBGR copied as-is and ARGB/XRGB swizzled; each buffer copies `damage ∪ what it missed`, `swapchain.rs`, 5 tests); release fences from `setOnComplete` are waited on by `AHardwareBuffer_lock`; when all buffers are held the layer declines and the compositor retries (`declined_content_comes_again_next_frame`). One transaction per frame with `setDamageRegion`, position/crop/scale/z-order and `setFrameTimeline` from `AChoreographer_postVsyncCallback`; at most 2 transactions in flight. The compositor thread is an `ALooper` (Wayland fds, vsync, UI commands, completions). Surface destroyed → detach (no frames, no frame callbacks); surface created again → the layers come back from the buffers they hold.
+  - Still to do for M2: copies on a presenter thread (§6.6 Threading; they run on the compositor thread now), real present timestamps (feedback uses the Choreographer's expected presentation time), `setFrameRate`, ADPF, `setBufferTransform`, GLES fallback presenter.
+- [x] libxkbcommon 1.13.1 cross-built static for Android (`native/build-xkbcommon-android.sh`, source from the pinned snapshot, SHA-256 checked) and linked into `libburrow_host.so` (no extra `.so`). **XKB data is not in the APK yet, so the device has no `wl_keyboard`** (input APK step).
+- [x] Test rootfs gains `foot`, `fonts-dejavu-core`, `weston-simple-shm` (taken alone from the weston `.deb`; the full weston closure is ~150 MB) and the C.UTF-8 locale (foot refuses to start without a UTF-8 locale); gconv modules and most of terminfo dropped: **9.0 MB** compressed, 33 MB unpacked. The compositor socket is `files/run/wayland-0`, `/run/wayland-0` in the guest (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR=/run`).
+- [x] App: `DisplayActivity` (full-screen `SurfaceView`, `BurrowDisplay.start/attach/resize/detach/stop`, scale = `densityDpi/160` in 1/120 steps, config changes handled without recreation) and Home buttons *weston-simple-shm* / *foot*.
+- [x] `ci/compositor-sim.sh`: the device path on desktop. The test rootfs' clients run under proot exactly as the app starts them (ProotSpec → proot, Android seccomp filter, ART signal mask) and connect to `burrow-devhost` through the bound `/run`: **PASS** (weston-simple-shm 61 frames/s; foot receives typed `abc⏎`). `ci/proot-hello-sim.sh` still PASS on the new rootfs.
+- [ ] Appendix A input extensions (`zwp_relative_pointer_v1`, `zwp_pointer_constraints_v1`, `zwp_pointer_gestures_v1`), the `PointerIcon` cursor, Android input → compositor: input APK step.
 
 **Desktop numbers (devhost release, x86_64 4 vCPU, weston-simple-shm full-screen redraw every frame):** 1280×800: 60 fps, 13 % of one core for the damage copy with format conversion; 2560×1600: 40 fps (client-bound), 32 % of one core. Baseline for the Android presenter; the copy there is a plain memcpy into the AHB (no conversion for ABGR/XBGR).
 
@@ -94,6 +98,21 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M2 run 4: first compositor APK (Tab S9; output only, no input yet)
+APKs: `burrow-m2-debug-run4.apk` (+ `burrow-m2-androidTest-run4.apk`, unchanged tests), or build them: `native/build-app-natives.sh && (cd android && ./gradlew :app:assembleDebug)`.
+1. Install over the M1 build (`adb install -r …` or open the file). Home → *Reinstall test image* (the image now carries foot and weston-simple-shm; its version changes).
+2. Home → *weston-simple-shm*: a full-screen window opens and shows weston's animated colour pattern (concentric rings over vertical colour stripes), moving smoothly. Back returns to Home (the client is stopped).
+3. Home → *foot*: a dark terminal with a shell prompt in DejaVu Sans Mono at the tablet's scale. **Typing does nothing yet** (no keyboard until the input APK).
+4. With foot open: rotate the tablet; the terminal re-lays out to the new orientation (no stretching). Press Home and come back: the terminal is shown again.
+5. While a client is shown, from a computer or a root/Shizuku shell:
+   ```
+   adb shell dumpsys SurfaceFlinger --list | grep burrow      # expect "burrow#…" and "burrow-layer-1#…"
+   adb shell dumpsys SurfaceFlinger | grep -A3 burrow-layer   # composition type: DEVICE (overlay) is ideal, CLIENT is GPU
+   adb logcat -d -s Burrow/compositor Burrow/HOST Burrow/RUNTIME Burrow/GUEST > m2-run4.txt
+   ```
+   Without a computer: Logs → *Share logs*.
+6. Report: whether 2–4 look right, anything odd (flicker, tearing, wrong colours: red and blue swapped would point at the swizzle), the `dumpsys` lines and the log.
 
 ### M1 app: proot hello and acceptance probes (Tab S9 first, then Pixel 9)
 Build (or use the APKs sent in chat): `native/build-app-natives.sh && (cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)`.

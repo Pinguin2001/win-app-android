@@ -84,6 +84,15 @@ fun HomeScreen(runtime: BurrowRuntime) {
                 OutlinedButton(enabled = image != null && !running, onClick = { SessionService.start(context, SessionService.ACTION_PLACEMENT_BENCH) }) {
                     Text("CPU placement bench")
                 }
+                Text("Host compositor (M2)", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, "weston-simple-shm") }) {
+                        Text("weston-simple-shm")
+                    }
+                    Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, "foot") }) {
+                        Text("foot")
+                    }
+                }
                 Text("Output appears in Logs.", style = MaterialTheme.typography.bodySmall)
             }
         }

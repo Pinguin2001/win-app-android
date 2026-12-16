@@ -109,9 +109,9 @@ impl Presenter for HeadlessPresenter {
         self.frame.clear();
     }
 
-    fn layer(&mut self, layer: &Layer, content: Option<ShmContent<'_>>) {
+    fn layer(&mut self, layer: &Layer, content: Option<ShmContent<'_>>) -> bool {
         self.frame.push(*layer);
-        let Some(c) = content else { return };
+        let Some(c) = content else { return true };
         let (w, h) = (c.width as usize, c.height as usize);
         let buf = self.layers.entry(layer.id).or_insert(LayerBuf {
             width: 0,
@@ -145,6 +145,7 @@ impl Presenter for HeadlessPresenter {
             }
             self.stats.copied_px += ((x1 - x0) * (y1 - y0)) as u64;
         }
+        true
     }
 
     fn end(&mut self) -> bool {

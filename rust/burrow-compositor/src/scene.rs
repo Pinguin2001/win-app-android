@@ -60,7 +60,10 @@ pub trait Presenter {
     fn begin(&mut self, output: Size<i32, Physical>);
     /// One visible layer; called bottom to top, so the call order is the z-order.
     /// `content` is `None` when the pixels did not change (only the geometry may have).
-    fn layer(&mut self, layer: &Layer, content: Option<ShmContent<'_>>);
+    ///
+    /// Returns whether the content was taken. `false` (e.g. every buffer of the layer is still
+    /// held by the display) keeps the damage: the same pixels come again in the next frame.
+    fn layer(&mut self, layer: &Layer, content: Option<ShmContent<'_>>) -> bool;
     /// The frame is complete. Layers not passed since [`Presenter::begin`] are gone.
     /// Returns whether anything was submitted.
     fn end(&mut self) -> bool;
@@ -148,6 +151,7 @@ pub(crate) fn render<P: Presenter + ?Sized>(
     }
     let scale = state.scale;
     let mut feedback = Vec::new();
+    let mut retry = false;
     presenter.begin(state.physical_size);
     for (root, loc) in roots(state) {
         with_surface_tree_upward(
@@ -200,23 +204,36 @@ pub(crate) fn render<P: Presenter + ?Sized>(
                 };
                 let damage: Vec<Rectangle<i32, BufferCoords>> =
                     data.damage_since(sl.seen).iter().copied().collect();
-                sl.seen = Some(data.current_commit());
-                if damage.is_empty() {
+                let taken = if damage.is_empty() {
                     presenter.layer(&layer, None);
+                    true
                 } else {
-                    let shown = shm::with_content(buffer, &damage, |content| {
-                        stats.layer_updates += 1;
-                        stats.damaged_px += damage
-                            .iter()
-                            .map(|r| (r.size.w.max(0) as u64) * (r.size.h.max(0) as u64))
-                            .sum::<u64>();
-                        presenter.layer(&layer, Some(content));
+                    let taken = shm::with_content(buffer, &damage, |content| {
+                        presenter.layer(&layer, Some(content))
                     });
-                    if shown.is_none() {
-                        // Not an shm buffer (no dmabuf global is advertised) or a bad pool.
-                        presenter.layer(&layer, None);
+                    match taken {
+                        Some(true) => {
+                            stats.layer_updates += 1;
+                            stats.damaged_px += damage
+                                .iter()
+                                .map(|r| (r.size.w.max(0) as u64) * (r.size.h.max(0) as u64))
+                                .sum::<u64>();
+                            true
+                        }
+                        Some(false) => false,
+                        None => {
+                            // Not an shm buffer (no dmabuf global is advertised) or a bad pool.
+                            presenter.layer(&layer, None);
+                            true
+                        }
                     }
+                };
+                if !taken {
+                    // Same damage again next frame; its feedback waits for that frame.
+                    retry = true;
+                    return;
                 }
+                sl.seen = Some(data.current_commit());
                 feedback.append(
                     &mut states
                         .cached_state
@@ -230,6 +247,7 @@ pub(crate) fn render<P: Presenter + ?Sized>(
     }
     let submitted = presenter.end();
     state.pending_feedback.append(&mut feedback);
+    state.retry = retry;
     submitted
 }
 

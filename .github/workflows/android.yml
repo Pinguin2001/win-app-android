@@ -24,7 +24,7 @@ jobs:
       - name: Toolchains
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross zstd gawk
+          sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross zstd gawk meson ninja-build bison
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
           (cd rust && rustup show active-toolchain || rustup toolchain install)
           cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"

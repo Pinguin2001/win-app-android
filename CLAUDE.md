@@ -40,6 +40,10 @@ ci/proot-hello-sim.sh
 # Host compositor on desktop (headless; clients use WAYLAND_DISPLAY=<socket path>); needs libxkbcommon-dev
 cd rust && cargo run --release -p burrow-devhost -- --socket /tmp/burrow-0 --control /tmp/burrow-ctl --size 1280x800 --scale 1.5
 echo "screenshot /tmp/shot.png" | socat - UNIX-CONNECT:/tmp/burrow-ctl   # also: motion X Y, button 272 1, key 30 1, resize W H S, layers, stats, quit
+# M2 device path simulated on desktop (test rootfs clients under proot + Android filter → devhost)
+ci/compositor-sim.sh
+# libxkbcommon for Android (static; run by native/build-app-natives.sh; needs meson, ninja, bison)
+native/build-xkbcommon-android.sh
 # Devhost integration test (Plasma; M3)
 ci/devhost-plasma-test.sh
 # Rootfs
