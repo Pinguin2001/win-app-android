@@ -27,12 +27,15 @@ jobs:
             ~/.cargo/git
             rust/target
           key: rust-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}
+      - name: Compositor build and test deps (libxkbcommon; real clients for burrow-devhost tests)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libxkbcommon-dev xkb-data weston foot fonts-dejavu-core
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - name: Cross toolchains
         run: |
-          sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
           cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"

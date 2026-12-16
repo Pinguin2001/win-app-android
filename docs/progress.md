@@ -68,7 +68,28 @@ Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.de
 - [ ] ⧗ Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (selected strategy; B optional per [ADR-0006](adr/0006-strategy-b-optional.md)) through proot; no process dies of SIGSYS. **Tab S9: the in-app probes pass with Strategy A ([run 2](spikes/evidence/m1/tab-s9-run2.txt)); the instrumented test run is still pending.** Pixel 9 pending (after the Tab S9 work, by the owner's choice).
 - [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 3.4 MB).
 
-## M2–M11
+## M2: Host compositor MVP (in progress, started 2026-12-16)
+Cadence chosen by the owner: an early APK as soon as `weston-simple-shm` shows on the Tab S9 through `ASurfaceControl` (no input yet), then keyboard, mouse and touch, then subsurfaces and rotation, each with its own APK.
+
+**Scope (SPEC §11 M2)**
+- [x] `burrow-compositor` core (Smithay 0.7.0, `wayland_frontend` only: pure-Rust server, the only native dependency is libxkbcommon). Globals: `wl_compositor` 6, `wl_subcompositor`, `wl_shm` 2 (ABGR/XBGR advertised besides ARGB/XRGB), one `wl_output` 4 + `zxdg_output_manager_v1` 3, `xdg_wm_base` 6, `wl_seat` 9 (keyboard, pointer, touch), `wl_data_device_manager` 3, `wp_viewporter`, `wp_fractional_scale_v1`, `wp_presentation` (CLOCK_MONOTONIC). Window model per §6.6: one fullscreen toplevel configured in logical units (physical / scale, truncated), `wl_output.scale` 1 + fractional scale, further toplevels stacked, popups placed by their positioner.
+- [x] Scene → `Presenter` trait: every mapped surface (toplevel, subsurface, popup) is its own layer with a stable id, destination rectangle (physical), source crop (buffer pixels), opacity, and the shm pixels plus damage **only when it changed** (damage since the presenter last saw that layer, in buffer pixels). KWin's ≤ 1 px rounding gap is presented 1:1 without resampling. Frame callbacks and presentation feedback after the frame (`frame_done`); nothing is rendered when nothing changed.
+- [x] Input API in physical pixels: absolute pointer, buttons, axis (v120, finger stop), keys by evdev code (`+8` for XKB), touch down/motion/up/frame/cancel; click-to-focus; keyboard focus once a toplevel maps (focus before the first configure crashes foot 1.16).
+- [x] `burrow-devhost` (headless): calloop loop, simulated vsync with absolute deadlines, headless presenter doing the same per-layer damage copy as the Android swapchains (composited only for screenshots), PNG screenshots, control socket (`motion`, `button`, `axis`, `key`, `touch-*`, `resize`, `layers`, `stats`, `screenshot`, `quit`).
+- [ ] winit window for devhost (not needed for tests; later).
+- [ ] Android presenter (`burrow-android`): child `ASurfaceControl` per layer, damage-copy AHB swapchains on a presenter thread (§6.6 Threading), Choreographer pacing, `setOnComplete` → presentation feedback; GLES fallback presenter. libxkbcommon cross-built with the NDK + XKB data in the APK.
+- [ ] Test rootfs gains `foot` and `weston-simple-shm` / `weston-subsurfaces`; the compositor socket is bound into the guest.
+- [ ] Appendix A input extensions (`zwp_relative_pointer_v1`, `zwp_pointer_constraints_v1`, `zwp_pointer_gestures_v1`) and the `PointerIcon` cursor: input APK step.
+
+**Desktop numbers (devhost release, x86_64 4 vCPU, weston-simple-shm full-screen redraw every frame):** 1280×800: 60 fps, 13 % of one core for the damage copy with format conversion; 2560×1600: 40 fps (client-bound), 32 % of one core. Baseline for the Android presenter; the copy there is a plain memcpy into the AHB (no conversion for ABGR/XBGR).
+
+**Acceptance (SPEC §11)**
+- [ ] ⧗ On both devices, `foot` and `weston-simple-shm` from the test rootfs render and take keyboard, mouse and touch input.
+- [x] On devhost, protocol unit tests and a headless screenshot test with `foot` pass: `burrow-compositor/tests/protocol.rs` (7: Appendix A globals, fullscreen configure in logical units + preferred scale 180 at 1.5, resize reconfigure, damage-only updates + frame callbacks + buffer release, subsurface layers in stacking order incl. `place_below`, fractional scale 1:1, pointer enter in surface coordinates + keys) and `burrow-devhost/tests/clients.rs` (3: `weston-simple-shm` renders and animates, `weston-subsurfaces` gives 3 layers, `foot` receives typed `abc⏎` and relayouts 1280×800 → 800×1280 at scale 1.5). CI installs weston and foot so these run there.
+- [ ] Rotation and freeform resize relayout `foot` (devhost: done in `clients.rs`; device pending).
+- [ ] `weston-subsurfaces` renders correctly, and each subsurface is its own `ASurfaceControl` (devhost: 3 layers; device check with `dumpsys SurfaceFlinger` pending).
+
+## M3–M11
 See SPEC §11. Add each milestone's acceptance criteria here as checklist items when the milestone starts.
 
 ## Needs device check

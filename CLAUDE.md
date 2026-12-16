@@ -37,7 +37,10 @@ cd android && ./gradlew lint testDebugUnitTest assembleDebug assembleDebugAndroi
 rootfs/build-test.sh [--arch arm64|amd64] [--out DIR]
 # M1 device path simulated on desktop (installer + ProotSpec + proot + Android seccomp filter)
 ci/proot-hello-sim.sh
-# Devhost integration test
+# Host compositor on desktop (headless; clients use WAYLAND_DISPLAY=<socket path>); needs libxkbcommon-dev
+cd rust && cargo run --release -p burrow-devhost -- --socket /tmp/burrow-0 --control /tmp/burrow-ctl --size 1280x800 --scale 1.5
+echo "screenshot /tmp/shot.png" | socat - UNIX-CONNECT:/tmp/burrow-ctl   # also: motion X Y, button 272 1, key 30 1, resize W H S, layers, stats, quit
+# Devhost integration test (Plasma; M3)
 ci/devhost-plasma-test.sh
 # Rootfs
 rootfs/build.sh --arch arm64 [--profile base|full] --out out/rootfs [--sign KEY]   # docker + host qemu-user binfmt (F flag); mmdebstrap runs in rootfs/Dockerfile.builder; behind a TLS-intercepting proxy set BURROW_BUILD_CA=<pem>

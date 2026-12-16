@@ -1,0 +1,19 @@
+[package]
+name = "burrow-compositor"
+description = "Burrow's host Wayland compositor core (SPEC §6.6). Platform-agnostic: no ndk/jni."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend"] }
+
+[dev-dependencies]
+# A pure-Rust test client for the protocol tests (same backend version as Smithay's server).
+wayland-client = "=0.31.15"
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+
+[lints]
+workspace = true
