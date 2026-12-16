@@ -68,7 +68,7 @@ Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.de
 - [ ] ⧗ Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (selected strategy; B optional per [ADR-0006](adr/0006-strategy-b-optional.md)) through proot; no process dies of SIGSYS. **Tab S9: the in-app probes pass with Strategy A ([run 2](spikes/evidence/m1/tab-s9-run2.txt)); the instrumented test run is still pending.** Pixel 9 pending (after the Tab S9 work, by the owner's choice).
 - [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 3.4 MB).
 
-## M2: Host compositor MVP (in progress, started 2026-12-16)
+## M2: Host compositor MVP (Tab S9 done 2026-12-16; Pixel 9 pending device check)
 Cadence chosen by the owner: an early APK as soon as `weston-simple-shm` shows on the Tab S9 through `ASurfaceControl` (no input yet), then keyboard, mouse and touch, then subsurfaces and rotation, each with its own APK.
 
 **Scope (SPEC §11 M2)**
@@ -104,7 +104,7 @@ Cadence chosen by the owner: an early APK as soon as `weston-simple-shm` shows o
 **Acceptance (SPEC §11)**
 - [ ] ⧗ On both devices, `foot` and `weston-simple-shm` from the test rootfs render and take keyboard, mouse and touch input. **Tab S9: done (runs 4 and 6).** Pixel 9: pending.
 - [x] On devhost, protocol unit tests and a headless screenshot test with `foot` pass: `burrow-compositor/tests/protocol.rs` (10: Appendix A globals, fullscreen configure in logical units + preferred scale 180 at 1.5, resize reconfigure, damage-only updates + frame callbacks + buffer release, subsurface layers in stacking order incl. `place_below`, fractional scale 1:1, pointer enter in surface coordinates + keys) and `burrow-devhost/tests/clients.rs` (3: `weston-simple-shm` renders and animates, `weston-subsurfaces` gives 3 layers, `foot` receives typed `abc⏎` and relayouts 1280×800 → 800×1280 at scale 1.5). CI installs weston and foot so these run there.
-- [ ] Rotation and freeform resize relayout `foot` (devhost: done in `clients.rs`; Tab S9 rotation: done, run 4; freeform resize: pending; Pixel 9: pending).
+- [ ] ⧗ Rotation and freeform resize relayout `foot` (devhost: done in `clients.rs`; **Tab S9: done** (rotation run 4, freeform resize in split/pop-up view confirmed by the owner 2026-12-16); Pixel 9: pending).
 - [ ] ⧗ `weston-subsurfaces` renders correctly, and each subsurface is its own `ASurfaceControl` (devhost: 3 layers; **Tab S9: done, run 7**: `burrow` → `burrow-layer-17/18/19`, smooth at 120 fps; Pixel 9: pending). weston-subsurfaces needs Mesa, which the test image does not carry, so the device check uses **`burrow-subsurfaces`** (`rust/burrow-testclients`): a fullscreen shm toplevel with an animated desync subsurface and a translucent overlay, all at physical resolution through fractional scale + viewporter, like KWin's overlay layers. Tests: `burrow-testclients/tests/subsurfaces.rs` (3 layers at 1.5×: 1500×900 background, 720×450 animation at 60,60, translucent overlay; only the animation is damaged) and `ci/compositor-sim.sh` step 4 under proot + Android filter: **PASS** (3 layers, 62 updates/s at the devhost 60 Hz vsync).
 
 ## M3–M11
