@@ -54,7 +54,9 @@ jobs:
           (cd rust && (rustup show active-toolchain || rustup toolchain install))
           rootfs/debian/build-guest-deb.sh --arch arm64 --out out/guest
       # Burrow's KWin 6.8 (ADR-0010): ~40 min to build, so cached by its inputs.
-      - uses: actions/cache@v4
+      # Saved right after the build, so a later failure does not cost the next run the build.
+      - uses: actions/cache/restore@v4
+        id: kwin-cache
         if: env.PROFILE == 'full'
         with:
           path: build/kwin-deb
@@ -63,6 +65,11 @@ jobs:
         if: env.PROFILE == 'full'
         shell: bash  # -eo pipefail: a failed build must fail the step, not just tee
         run: rootfs/debian/build-kwin-deb.sh --out build/kwin-deb | tee "$RUNNER_TEMP/kwin-debs"
+      - uses: actions/cache/save@v4
+        if: env.PROFILE == 'full' && steps.kwin-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/kwin-deb
+          key: ${{ steps.kwin-cache.outputs.cache-primary-key }}
       - name: Build (and sign when publishing)
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
