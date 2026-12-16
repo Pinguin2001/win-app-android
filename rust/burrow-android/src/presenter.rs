@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::os::fd::OwnedFd;
-use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Mutex};
 
 use burrow_compositor::{Layer, LayerId, Physical, Presenter, ShmContent, ShmFormat, Size};
@@ -24,19 +23,35 @@ pub struct Completion {
     pub releases: Vec<(usize, Option<OwnedFd>)>,
 }
 
-/// State shared with the binder threads that run OnComplete callbacks.
+/// The compositor thread's looper, as other threads see it.
+pub struct LooperRef(pub *mut ndk::ALooper);
+
+// SAFETY: ALooper_wake may be called from any thread; the pointer is only used under the
+// `Shared::looper` mutex, and cleared under it before the looper is released.
+unsafe impl Send for LooperRef {}
+
+/// State shared with the UI thread and the binder threads that run OnComplete callbacks.
 pub struct Shared {
-    pub looper: AtomicPtr<ndk::ALooper>,
+    pub looper: Mutex<Option<LooperRef>>,
     pub completions: Mutex<Vec<Completion>>,
 }
 
 impl Shared {
     pub fn wake(&self) {
-        let looper = self.looper.load(Ordering::Acquire);
-        if !looper.is_null() {
-            // SAFETY: the compositor thread acquired this looper and clears the pointer before
-            // releasing it; ALooper_wake may be called from any thread.
-            unsafe { ndk::ALooper_wake(looper) }
+        // The lock is held across the wake, so the compositor thread cannot release the
+        // looper in between (it clears it under the same lock first).
+        if let Ok(guard) = self.looper.lock()
+            && let Some(l) = guard.as_ref()
+        {
+            // SAFETY: the looper is alive while it is stored here (see LooperRef).
+            unsafe { ndk::ALooper_wake(l.0) }
+        }
+    }
+
+    /// Clears the looper; after this returns no thread wakes it any more.
+    pub fn clear_looper(&self) {
+        if let Ok(mut guard) = self.looper.lock() {
+            *guard = None;
         }
     }
 }

@@ -100,13 +100,15 @@ fn run(
     let looper = unsafe { ndk::ALooper_prepare(ndk::ALOOPER_PREPARE_ALLOW_NON_CALLBACKS) };
     // SAFETY: `looper` is this thread's live looper.
     unsafe { ndk::ALooper_acquire(looper) };
-    shared.looper.store(looper, Ordering::Release);
+    if let Ok(mut l) = shared.looper.lock() {
+        *l = Some(crate::presenter::LooperRef(looper));
+    }
 
     let mut compositor = match Compositor::new(&config) {
         Ok(c) => c,
         Err(e) => {
             let _ = started.send(Err(e.to_string()));
-            shared.looper.store(std::ptr::null_mut(), Ordering::Release);
+            shared.clear_looper();
             // SAFETY: paired with the acquire above.
             unsafe { ndk::ALooper_release(looper) };
             return;
@@ -205,7 +207,7 @@ fn run(
         unsafe { ndk::ALooper_removeFd(looper, fd) };
     }
     drop(compositor);
-    shared.looper.store(std::ptr::null_mut(), Ordering::Release);
+    shared.clear_looper();
     // SAFETY: paired with the acquire at the start.
     unsafe { ndk::ALooper_release(looper) };
     // A vsync callback still posted would point at `slot`: Choreographer callbacks only run in
