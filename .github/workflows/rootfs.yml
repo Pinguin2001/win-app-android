@@ -25,6 +25,7 @@ on:
     branches: ["**"]
     paths:
       - "rootfs/**"
+      - "patches/kwin/**"
       - "rust/burrow-agent/**"
       - "rust/burrow-proto/**"
       - ".github/workflows/rootfs.yml"
@@ -36,7 +37,7 @@ concurrency:
 jobs:
   rootfs:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       # Branch pushes build a full dev image; tags and manual runs follow the inputs.
       PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || (startsWith(github.ref, 'refs/tags/') && 'base' || 'full') }}
@@ -52,13 +53,25 @@ jobs:
         run: |
           (cd rust && (rustup show active-toolchain || rustup toolchain install))
           rootfs/debian/build-guest-deb.sh --arch arm64 --out out/guest
+      # Burrow's KWin 6.8 (ADR-0010): ~40 min to build, so cached by its inputs.
+      - uses: actions/cache@v4
+        if: env.PROFILE == 'full'
+        with:
+          path: build/kwin-deb
+          key: kwin-deb-arm64-${{ hashFiles('rootfs/SNAPSHOT', 'rootfs/debian/build-kwin-deb.sh', 'rootfs/apt/pin-plasma-6.8.sh', 'patches/kwin/*.patch') }}
+      - name: Burrow KWin (full profile)
+        if: env.PROFILE == 'full'
+        run: rootfs/debian/build-kwin-deb.sh --out build/kwin-deb | tee "$RUNNER_TEMP/kwin-debs"
       - name: Build (and sign when publishing)
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           BURROW_MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
           args=(--arch arm64 --profile "$PROFILE" --out out/rootfs)
-          [ "$PROFILE" = full ] && args+=(--deb out/guest/burrow-guest_*_arm64.deb)
+          if [ "$PROFILE" = full ]; then
+            args+=(--deb out/guest/burrow-guest_*_arm64.deb)
+            while read -r k; do args+=(--deb "$k"); done < "$RUNNER_TEMP/kwin-debs"
+          fi
           if [ "$PUBLISH" = true ]; then
             [ -n "$MINISIGN_SECRET_KEY" ] || { echo "MINISIGN_SECRET_KEY secret is not set" >&2; exit 1; }
             umask 077

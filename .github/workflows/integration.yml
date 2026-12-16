@@ -1,5 +1,6 @@
 # SPEC §10.2 steps 1–4 (M3 acceptance): Plasma nested on burrow-devhost, on x86_64.
-# The full amd64 image (pinned snapshot, ~560 MB) is cached by its inputs; burrow-guest from
+# The full amd64 image (pinned snapshot, ~560 MB, Plasma 6.8 with Burrow's KWin) and the KWin
+# packages are cached by their inputs; burrow-guest from
 # this checkout is layered on top by the test, so agent and session-start changes need no rebuild.
 name: integration
 on:
@@ -12,6 +13,7 @@ on:
       - "rust/burrow-agent/**"
       - "rust/Cargo.lock"
       - "rootfs/**"
+      - "patches/kwin/**"
       - "ci/devhost-plasma-test.sh"
       - ".github/workflows/integration.yml"
 permissions:
@@ -19,7 +21,7 @@ permissions:
 jobs:
   plasma:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain (rust/rust-toolchain.toml)
@@ -39,7 +41,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: build/plasma-test/rootfs-*-full-amd64.tar.zst
-          key: plasma-image-amd64-${{ hashFiles('rootfs/SNAPSHOT', 'rootfs/packages*.txt', 'rootfs/build.sh', 'rootfs/mmdebstrap.sh', 'rootfs/Dockerfile.builder', 'rootfs/keyring.sh') }}
+          key: plasma-image-amd64-${{ hashFiles('rootfs/SNAPSHOT', 'rootfs/packages*.txt', 'rootfs/build.sh', 'rootfs/mmdebstrap.sh', 'rootfs/Dockerfile.builder', 'rootfs/keyring.sh', 'rootfs/apt/*', 'rootfs/debian/build-kwin-deb.sh', 'patches/kwin/*.patch') }}
+      - uses: actions/cache@v4
+        with:
+          path: build/kwin-deb
+          key: kwin-deb-amd64-${{ hashFiles('rootfs/SNAPSHOT', 'rootfs/debian/build-kwin-deb.sh', 'rootfs/apt/pin-plasma-6.8.sh', 'patches/kwin/*.patch') }}
       - name: Plasma on devhost (SessionReady, panel, launcher, logout)
         run: ci/devhost-plasma-test.sh
       - uses: actions/upload-artifact@v4

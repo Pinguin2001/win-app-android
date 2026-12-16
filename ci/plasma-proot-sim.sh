@@ -16,7 +16,9 @@ W=1920 H=1080
 tarball="${1:-$(ls -t "$root"/build/*/rootfs-*-full-amd64.tar.zst 2>/dev/null | head -1 || true)}"
 if [ -z "$tarball" ]; then
   deb="$("$root/rootfs/debian/build-guest-deb.sh" --arch amd64 --out "$b")"
-  "$root/rootfs/build.sh" --arch amd64 --profile full --deb "$deb" --out "$b"
+  # Burrow's KWin 6.8 (ADR-0010), built once and cached under build/kwin-deb.
+  kwin=(); while read -r k; do kwin+=(--deb "$k"); done < <("$root/rootfs/debian/build-kwin-deb.sh")
+  "$root/rootfs/build.sh" --arch amd64 --profile full --deb "$deb" "${kwin[@]}" --out "$b"
   tarball="$(ls -t "$b"/rootfs-*-full-amd64.tar.zst | head -1)"
 fi
 proot="$("$root/ci/build-proot-host.sh" "$b/proot" 2>/dev/null)"
