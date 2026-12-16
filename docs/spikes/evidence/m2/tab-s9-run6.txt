@@ -1,0 +1,10 @@
+# M2 run 6: input APK (489289e), Galaxy Tab S9, owner's report 2026-12-16
+
+Test image reinstalled (cursor theme + Compose tables). foot via Home.
+
+1. Keyboard (German layout): works. Typed `yz äöü ß`, `@` via AltGr+Q, and `^` then `e`
+   gives `ê` (dead keys through the XKB Compose tables).
+2. Mouse / touchpad: cursors work "beautifully, with proper cursor changes" (client cursor
+   surfaces -> PointerIcon, shape changes over foot's areas).
+3. Touch modes (Tablet, Direct, Touchpad): "the modes work well".
+No crash reported.
