@@ -44,3 +44,30 @@ not help. The tracer and the tracee alternate strictly (ptrace stops), so on one
 hand-over is a context switch instead of a cross-core wake-up. Whether this holds on the Tab S9's
 clusters is what the device run answers.
 
+### Tab S9 result (run 3, [log](../spikes/evidence/m1/tab-s9-placement-run3.txt))
+p50 µs, native → proot (`exec`: the two columns run different programs, compare proot rows only):
+
+| Placement | stat | open+close | readlink | exec (proot) |
+|---|---|---|---|---|
+| unpinned | 2.7 → 90.7 | 2.7 → 33.8 | 1.4 → 52.7 | 1968 |
+| little cluster (cpus 0–2) | 7.0 → 305.6 | 11.0 → 202.7 | 7.1 → 262.4 | 9640 |
+| mid cluster (cpus 3–6) | 1.8 → 126.5 | 3.2 → 87.2 | 1.7 → 133.5 | 5402 |
+| prime (cpu 7) | not allowed: outside the app's cpuset (`taskset`: EINVAL) | | | |
+| **one core (cpu 3)** | 1.7 → **31.4** | 3.0 → **23.4** | 2.9 → **30.9** | **1822** |
+
+- **Tracer and tracee on one core is the lever:** proot's `stat` drops from 90.7 µs (unpinned)
+  and 126.5 µs (mid cluster) to 31.4 µs, 2.9–4×; `exec` from 5.4 ms (mid cluster) to 1.8 ms. As on
+  the desktop, a cluster of several cores does not help: each ptrace stop wakes the other side on
+  another core. The little cores alone are 3× slower than the mid cluster.
+- Unpinned (90.7 µs) beat the mid cluster (126.5 µs) here. The scheduler is free to use the prime
+  core and sometimes keeps the pair on one core. Single runs on a busy tablet, so treat ±30 % as
+  noise; the one-core gain is far larger.
+- The prime core (cpu 7) is outside Burrow's cpuset, even on screen: the app can never pin there.
+  The bench now uses only CPUs in the app's `Cpus_allowed_list`.
+- Remaining gap: 31 µs per syscall on one core vs 1.7 µs native, the cost of two context
+  switches and ptrace register traffic per stop. Halving it further needs T1 (SPIKE-10; this
+  kernel is 5.15, so no sync wake-up) or fewer stops.
+- **Not a policy yet.** Pinning the whole guest to one core would serialise every guest process
+  (Plasma has dozens). How to get one-core hand-offs without that is the M7 co-location design
+  question (SPEC §6.3.2).
+

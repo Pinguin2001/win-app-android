@@ -21,6 +21,25 @@ class PlacementBenchTest {
     }
 
     @Test
+    fun cpusOutsideTheAppCpusetAreLeftOut() {
+        // Tab S9 run 3: cpu 7 (prime) was not allowed, taskset failed with EINVAL.
+        val caps = listOf(411, 411, 411, 869, 869, 857, 857, 1024)
+        val p = PlacementBench.placements(caps, allowed = setOf(0, 1, 2, 3, 4, 5, 6))
+        assertEquals(
+            listOf("unpinned", "little (cpus 0,1,2)", "mid (cpus 5,6)", "big (cpus 3,4)", "one core (cpu 3)"),
+            p.map { it.name },
+        )
+    }
+
+    @Test
+    fun cpuLists() {
+        assertEquals(setOf(0, 1, 2, 4, 6, 7), PlacementBench.parseCpuList("0-2,4,6-7"))
+        assertEquals(setOf(3), PlacementBench.parseCpuList("3\n"))
+        assertNull(PlacementBench.parseCpuList("x"))
+        assertNull(PlacementBench.parseCpuList(""))
+    }
+
+    @Test
     fun threeClustersAreNamed() {
         val p = PlacementBench.placements(listOf(400, 400, 800, 800, 1024))
         assertEquals(listOf("unpinned", "little (cpus 0,1)", "mid (cpus 2,3)", "big (cpus 4)", "one core (cpu 2)"), p.map { it.name })

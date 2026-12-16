@@ -1,0 +1,30 @@
+# Galaxy Tab S9 series, M1 debug APK run 3: Home -> CPU placement bench (Strategy A, fake root,
+# --iterations 5000, app on screen). Tail of the in-app Logs as reported; p50 µs native -> proot.
+R exec [direct, root, cpus 3,4,5,6]: /opt/burrow-tests/burrow-bench --iterations 5000
+G {"n":5000,"op":"stat","p50_us":126.5,"p99_us":259.1}
+G {"n":5000,"op":"open_close","p50_us":87.2,"p99_us":206.1}
+G {"n":5000,"op":"readlink","p50_us":133.5,"p99_us":270.7}
+G {"n":50,"op":"exec","p50_us":5402.2,"p99_us":7148.2}
+R exec [native, cpus 7]: .../lib/arm64/libburrow_bench.so --iterations 5000 --path .../rootfs/usr/lib/os-release --link .../rootfs/etc/os-release --exec /system/bin/true
+G taskset: failed to set pid 24581's affinity: Invalid argument
+R exec [direct, root, cpus 7]: /opt/burrow-tests/burrow-bench --iterations 5000
+G taskset: failed to set pid 24584's affinity: Invalid argument
+R exec [native, cpus 3]: .../libburrow_bench.so ...
+G {"cpus_allowed":"3","op":"affinity"}
+G {"n":5000,"op":"stat","p50_us":1.7,"p99_us":2.6}
+G {"n":5000,"op":"open_close","p50_us":3.0,"p99_us":5.3}
+G {"n":5000,"op":"readlink","p50_us":2.9,"p99_us":3.0}
+G {"n":50,"op":"exec","p50_us":5861.2,"p99_us":6849.9}
+R exec [direct, root, cpus 3]: /opt/burrow-tests/burrow-bench --iterations 5000
+G {"n":5000,"op":"stat","p50_us":31.4,"p99_us":49.2}
+G {"n":5000,"op":"open_close","p50_us":23.4,"p99_us":37.7}
+G {"n":5000,"op":"readlink","p50_us":30.9,"p99_us":46.6}
+G {"n":50,"op":"exec","p50_us":1822.0,"p99_us":2974.1}
+R placement unpinned: stat 2.7 → 90.7 µs; open_close 2.7 → 33.8 µs; readlink 1.4 → 52.7 µs; exec 8772.9 → 1968.2 µs
+R placement little (cpus 0,1,2): stat 7.0 → 305.6 µs; open_close 11.0 → 202.7 µs; readlink 7.1 → 262.4 µs; exec 28066.6 → 9640.0 µs
+R placement mid (cpus 3,4,5,6): stat 1.8 → 126.5 µs; open_close 3.2 → 87.2 µs; readlink 1.7 → 133.5 µs; exec 6364.6 → 5402.2 µs
+R placement big (cpus 7): no results
+R placement one core (cpu 3): stat 1.7 → 31.4 µs; open_close 3.0 → 23.4 µs; readlink 2.9 → 30.9 µs; exec 5861.2 → 1822.0 µs
+R placement bench: 8/10 runs; failed: big (cpus 7) native, big (cpus 7) proot
+# Note: "native exec" runs /system/bin/true (toybox through Android's linker), the proot exec runs
+# the guest's /bin/true (busybox); the exec columns are not comparable with each other.

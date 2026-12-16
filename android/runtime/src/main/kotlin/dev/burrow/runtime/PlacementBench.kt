@@ -37,7 +37,7 @@ class PlacementBench(private val runtime: ProotRuntime, private val paths: Runti
         val rootfs = paths.currentRootfs() ?: error("no image installed")
         val n = iterations.toString()
         return buildList {
-            for (p in placements(capacities)) {
+            for (p in placements(capacities, allowedCpus())) {
                 // Same files for both: the native run reads them through the rootfs directory.
                 val native = runtime.execNative(
                     listOf(paths.bench.path, "--iterations", n, "--path", "$rootfs/usr/lib/os-release",
@@ -61,8 +61,12 @@ class PlacementBench(private val runtime: ProotRuntime, private val paths: Runti
          * Unpinned; each cluster (CPUs of equal `cpu_capacity`); and one core of the fastest
          * cluster that has several, where tracer and tracee must share it.
          */
-        fun placements(capacities: List<Int>): List<Placement> {
-            val clusters = capacities.withIndex().groupBy({ it.value }, { it.index }).toSortedMap()
+        fun placements(capacities: List<Int>, allowed: Set<Int>? = null): List<Placement> {
+            // Android confines each app to a cpuset (the prime core is often outside it);
+            // pinning to a CPU outside it fails with EINVAL, so only allowed CPUs are used.
+            val clusters = capacities.withIndex()
+                .filter { allowed == null || it.index in allowed }
+                .groupBy({ it.value }, { it.index }).toSortedMap()
             val names = when (clusters.size) {
                 1 -> listOf("all")
                 2 -> listOf("little", "big")
@@ -77,6 +81,21 @@ class PlacementBench(private val runtime: ProotRuntime, private val paths: Runti
                 }
             }
         }
+
+        /** Parses a kernel CPU list such as `0-2,4,6-7`; null if malformed. */
+        fun parseCpuList(list: String): Set<Int>? = runCatching {
+            list.trim().split(',').filter { it.isNotBlank() }.flatMap { part ->
+                val (a, b) = part.split('-').map { it.trim().toInt() }.let { it.first() to it.last() }
+                (a..b).toList()
+            }.toSet().takeIf { it.isNotEmpty() }
+        }.getOrNull()
+
+        /** The CPUs this process may use (`Cpus_allowed_list`), or null if unknown. */
+        fun allowedCpus(): Set<Int>? = runCatching {
+            java.io.File("/proc/self/status").readLines()
+                .firstOrNull { it.startsWith("Cpus_allowed_list:") }
+                ?.substringAfter(':')?.let(::parseCpuList)
+        }.getOrNull()
 
         /** The `affinity` line and the op lines of `burrow-bench` output; other lines are ignored. */
         fun parse(output: String): Pair<String?, List<BenchOp>> {
