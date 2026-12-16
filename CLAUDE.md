@@ -42,6 +42,8 @@ cd rust && cargo run --release -p burrow-devhost -- --socket /tmp/burrow-0 --con
 echo "screenshot /tmp/shot.png" | socat - UNIX-CONNECT:/tmp/burrow-ctl   # also: motion X Y, button 272 1, key 30 1, resize W H S, layers, stats, quit
 # M2 device path simulated on desktop (test rootfs clients under proot + Android filter → devhost)
 ci/compositor-sim.sh
+# M3 device path simulated on desktop (full amd64 image: Plasma under proot + Android filter, uid 1000, fake /proc → devhost)
+ci/plasma-proot-sim.sh [FULL_AMD64_TARBALL]
 # libxkbcommon for Android (static; run by native/build-app-natives.sh; needs meson, ninja, bison)
 native/build-xkbcommon-android.sh
 # Devhost integration test (Plasma; M3, SPEC §10.2 steps 1–4; docker; first run builds the full amd64 image, ~7 min)

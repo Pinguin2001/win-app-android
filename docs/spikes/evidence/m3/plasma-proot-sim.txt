@@ -1,0 +1,12 @@
+$ ci/plasma-proot-sim.sh build/m3-deb/rootfs-20261215-full-amd64.tar.zst
+(x86_64 4 vCPU; proot + patches 0001-0005 under the Android-equivalent seccomp filter (159 trapped syscalls), uid 1000, fake /proc, burrow-guest of the checkout)
+PASS  SessionReady at 5384 ms (KWin's first frame at 29 ms; agent: 3854 ms)
+PASS  panel at 9943 ms (edge 1.000 at y=1072)
+      cold start: proot start → KWin first frame 29 ms → SessionReady 5384 ms → panel 9943 ms
+PASS  launcher opened (0.996 of its region changed; build/plasma-proot-sim/launcher.png)
+PASS  logout: SessionExited 0
+      SIGSYS first occurrences: 266 log lines
+plasma-proot-sim: PASS
+
+Without patch 0005 (creat after SIGSYS): ksmserver: 'Could not lock ICEAuthority file', 'KSMSERVER: authentication setup failed', crash; no SessionReady in 180 s.
+First run compiles the session locale (en_US.UTF-8 here): SessionReady 5.4 s vs 4.0 s once compiled.

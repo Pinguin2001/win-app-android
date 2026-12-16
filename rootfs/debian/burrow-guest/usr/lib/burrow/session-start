@@ -25,6 +25,18 @@ export PLASMA_USE_QT_SCALING=1
 # rseq is blocked by Android's seccomp filter (SPIKE-2): without this, a trap per new thread.
 export GLIBC_TUNABLES="${GLIBC_TUNABLES:-glibc.pthread.rseq=0}"
 
+# The host passes the Android locale (LANG=de_DE.UTF-8, ...). The image only ships C.UTF-8
+# compiled; compile the session's locale once, on first use (~1 s), or fall back to C.UTF-8.
+case "${LANG:-}" in
+  C.UTF-8|C.utf8|"") ;;
+  *.UTF-8|*.utf8)
+    base=${LANG%%.*}
+    if ! locale -a 2>/dev/null | grep -qix "$base.utf8"; then
+      localedef --no-archive -i "$base" -f UTF-8 "$base.UTF-8" 2>/dev/null || export LANG=C.UTF-8
+    fi ;;
+  *) export LANG=C.UTF-8 ;;
+esac
+
 # A killed session leaves QLockFiles whose PID a new session may reuse; QLockFile then waits
 # forever. Also stale Wayland/X sockets and locks from the last run.
 rm -f "$HOME"/.local/state/*.lock "$HOME"/.cache/*.lock 2>/dev/null || true

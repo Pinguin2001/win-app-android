@@ -2,5 +2,6 @@
 //! desktop Linux: the proot invocation, image verification and rootfs installation.
 
 pub mod extract;
+pub mod fakeproc;
 pub mod image;
 pub mod proot;

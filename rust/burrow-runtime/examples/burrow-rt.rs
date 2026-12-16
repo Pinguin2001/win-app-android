@@ -3,6 +3,8 @@
 //!
 //!   burrow-rt install ARCHIVE IMAGES_DIR VERSION   -> extraction statistics
 //!   burrow-rt proot-cmd SPEC.json                  -> {"argv": [...], "env": {...}}
+//!   burrow-rt fake-proc DIR [SECONDS]              -> writes the fake /proc files (once, or
+//!                                                     every 2 s for SECONDS)
 
 use burrow_runtime::{image, proot::ProotSpec};
 use std::path::Path;
@@ -26,8 +28,9 @@ fn main() {
             .and_then(|j| serde_json::from_str::<ProotSpec>(&j).map_err(|e| e.to_string()))
             .and_then(|s| s.build().map_err(|e| e.to_string()))
             .and_then(|c| serde_json::to_string(&c).map_err(|e| e.to_string())),
+        ["fake-proc", dir, rest @ ..] => fake_proc(dir, rest.first().copied()),
         _ => {
-            Err("usage: burrow-rt install ARCHIVE IMAGES_DIR VERSION | proot-cmd SPEC.json".into())
+            Err("usage: burrow-rt install ARCHIVE IMAGES_DIR VERSION | proot-cmd SPEC.json | fake-proc DIR [SECONDS]".into())
         }
     };
     match result {
@@ -37,4 +40,28 @@ fn main() {
             exit(1);
         }
     }
+}
+
+fn fake_proc(dir: &str, seconds: Option<&str>) -> Result<String, String> {
+    use burrow_runtime::fakeproc::Refresher;
+    use std::time::Duration;
+    let uptime = std::fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|u| u.split_whitespace().next()?.parse().ok())
+        .unwrap_or(0.0);
+    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let ncpu = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
+    let r = Refresher::start(
+        dir.into(),
+        ncpu,
+        release.trim(),
+        uptime,
+        Duration::from_secs(2),
+    )
+    .map_err(|e| e.to_string())?;
+    if let Some(s) = seconds {
+        std::thread::sleep(Duration::from_secs(s.parse().map_err(|_| "bad SECONDS")?));
+    }
+    drop(r);
+    Ok(format!("wrote {dir}"))
 }

@@ -1,0 +1,45 @@
+From d67704e9d303c3da70d19e86957b9958ce5c2c7c Mon Sep 17 00:00:00 2001
+From: burrow <burrow@localhost>
+Date: Wed, 16 Dec 2026 14:48:30 +0000
+Subject: [PATCH] burrow: translate creat(2) after a seccomp SIGSYS
+
+Android's x86_64 app seccomp filter traps the legacy creat(2), and the
+SIGSYS handler had no translation for it, so the call failed.
+libICE's IceLockAuthFile() creates its lock file with creat(); without
+it ksmserver could not lock ~/.ICEauthority, aborted, and a Plasma
+session under proot never got past ksmserver in the x86_64 desktop
+simulation (ci/plasma-proot-sim.sh).
+
+creat(path, mode) is restarted as openat(AT_FDCWD, path,
+O_CREAT|O_WRONLY|O_TRUNC, mode), the same way open(2) is handled, so
+proot translates the path. arm64 has no creat(2): its glibc already
+uses openat, so device behaviour is unchanged.
+---
+ src/tracee/seccomp.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/src/tracee/seccomp.c b/src/tracee/seccomp.c
+index d6063a7..7cdc842 100644
+--- a/src/tracee/seccomp.c
++++ b/src/tracee/seccomp.c
+@@ -288,6 +288,17 @@ static int handle_seccomp_event_common(Tracee *tracee)
+ 		break;
+ 	}
+ 
++	case PR_creat:
++		/* int creat(const char *pathname, mode_t mode) is
++		 * open(pathname, O_CREAT|O_WRONLY|O_TRUNC, mode).  */
++		set_sysnum(tracee, PR_openat);
++		poke_reg(tracee, SYSARG_4, peek_reg(tracee, CURRENT, SYSARG_2));
++		poke_reg(tracee, SYSARG_3, O_CREAT | O_WRONLY | O_TRUNC);
++		poke_reg(tracee, SYSARG_2, peek_reg(tracee, CURRENT, SYSARG_1));
++		poke_reg(tracee, SYSARG_1, AT_FDCWD);
++		restart_syscall_after_seccomp(tracee);
++		break;
++
+ 	case PR_accept:
+ 		set_sysnum(tracee, PR_accept4);
+ 		poke_reg(tracee, SYSARG_4, 0);
+-- 
+2.43.0
+
