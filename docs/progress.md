@@ -130,7 +130,11 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
   - **devhost-plasma-test on 6.8: PASS** ([log](spikes/evidence/m3/devhost-plasma68-test.txt), [desktop](spikes/evidence/m3/plasma68-devhost-desktop.jpg)): SessionReady 1.3 s, panel, Kickoff, logout.
   - **plasma-proot-sim on 6.8 with the uevent socket refused: PASS** ([log](spikes/evidence/m3/plasma68-proot-sim.txt), [Kickoff](spikes/evidence/m3/plasma68-proot-sim-launcher.jpg)): SessionReady 3.6 s and panel 8.3 s warm (6.7.4: 4.0 s / 8.5 s). With no uevent socket, only KWin (patched: "No udev monitor, GPU hotplug is disabled") and Solid's UdevQt ("unable to create udev monitor connection", handled) noticed. Nothing else in the session crashed.
   - Found and fixed on the way: clicks on the panel went to the desktop. KWin's patched panel sits on an overlay subsurface. Crossing onto it gives only `wl_pointer.enter`, and KWin's nested backend takes positions only from `motion`. The host now sends a motion after each enter, and it re-picks the focus before a button or scroll when the surface under a still pointer changed (`entering_a_subsurface_sends_motion_and_a_click_after_it_unmaps_reaches_the_parent`).
-  - Open: CI (arm64 image, integration on 6.8), device run 4.
+  - **CI green on 6.8:**
+    - `integration` [run 49871368537](https://github.com/Pinguin2001/win-app-android/actions/runs/49871368537): amd64 KWin built in the job, image 555 MB / 976 packages; SessionReady 1.0 s, panel, launcher, logout.
+    - `rootfs` [run 49871413641](https://github.com/Pinguin2001/win-app-android/actions/runs/49871413641): arm64 KWin built natively, `rootfs-20261215-full-arm64.tar.zst` 530 MB / 969 packages, SHA-256 `3c082c56…a0ca8ec8`, 2786 ELF files, none below 16 KB alignment. Artifact `rootfs-full-arm64` until 2026-12-23.
+    - The KWin packages are cached by their inputs. The arm64 cache is saved right after the build.
+  - Open: device run 4 (below).
 
 **Acceptance (SPEC §11)**
 - [x] §10.2 steps 1–4 pass in CI. **Local: PASS** ([log](spikes/evidence/m3/devhost-plasma-test.txt), [panel](spikes/evidence/m3/devhost-desktop.jpg), [Kickoff open](spikes/evidence/m3/devhost-launcher.jpg)): SessionReady 1.0 s after start, panel border detected, a click on the launcher opens Kickoff, logout gives `SessionExited 0`. **CI: PASS** (`integration` [run 49815775046](https://github.com/Pinguin2001/win-app-android/actions/runs/49815775046) and on d183b44, SessionReady 1.0 s; the image builds in the job when its cache is cold).
@@ -148,7 +152,7 @@ _(Manual steps for a human to run on hardware, with expected results.)_
 
 ### M3 run 4: Plasma 6.8 with Burrow's KWin (Tab S9)
 **Run 3 result** ([log](spikes/evidence/m3/tab-s9-run3.txt)): stock KWin 6.7.4 dereferences a null udev monitor, because Android denies apps the uevent netlink socket. The owner chose to move to Plasma 6.8 with our patched KWin ([ADR-0010](adr/0010-plasma-6.8-from-experimental.md)). Both desktop sims pass with that socket refused.
-1. Download the `rootfs-full-arm64` artifact of the newest green `rootfs` run on this branch (zip, ~530 MB).
+1. Download the `rootfs-full-arm64` artifact of [rootfs run 49871413641](https://github.com/Pinguin2001/win-app-android/actions/runs/49871413641) (zip, ~530 MB; SHA-256 of the tarball `3c082c56…a0ca8ec8`).
 2. Install `build/apk/burrow-m3-run4-debug.apk` over run 3. It carries a host compositor fix: clicks on KWin's overlay panel used to land on the desktop.
 3. Home → **Install image from file** → pick the zip; wait for "installed dev-…".
 4. Home → **Diagnose KWin** (expected: `kwin_wayland still running after 10 s (good)`), then Back.
