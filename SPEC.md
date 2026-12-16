@@ -11,7 +11,7 @@ Items marked **[SPIKE-n]** rest on assumptions that are not verified yet. They a
 
 ## 1. Summary
 
-Burrow is an Android app (minimum Android 15, API 35) that runs a full **KDE Plasma 6** desktop on a phone or tablet, with no root and no VNC.
+Burrow is an Android app (minimum Android 17, API 37; ADR-0007) that runs a full **KDE Plasma 6** desktop on a phone or tablet, with no root and no VNC.
 
 **North star: absolute performance through the thinnest possible layer, with a user experience on par with Samsung's former "Linux on DeX".** The whole Linux desktop lives in one resizable window (or full screen), in DeX, Android desktop windowing or on an external monitor, and behaves like a native desktop app. Every layer between Linux and the display must justify itself with a measured cost (§5, rule 5).
 
@@ -27,7 +27,7 @@ It has two interchangeable **runtime backends**:
 | Backend | How Linux runs | Availability | Speed |
 |---|---|---|---|
 | **AVF** | A real Linux kernel in a protected-KVM microVM, through the Android Virtualization Framework (the technology behind Android's built-in "Linux Terminal") | **Android 16+**, arm64 devices that support custom AVF VMs, after a one-time `adb pm grant` (prior art confirms this works) | Native syscalls. The only path where KWin can get a real DRM device (virtio-gpu) |
-| **proot** | Debian userland run directly as app processes, with paths and `execve` translated by `proot` (ptrace + seccomp) | **Every** arm64 Android 15+ device. This backend **MUST work**; it is the only option on Samsung tablets | Native CPU code. Only path-related syscalls pay a translation cost, which §6.3.2 keeps small |
+| **proot** | Debian userland run directly as app processes, with paths and `execve` translated by `proot` (ptrace + seccomp) | **Every** arm64 Android 17+ device. This backend **MUST work**; it is the only option on Samsung tablets | Native CPU code. Only path-related syscalls pay a translation cost, which §6.3.2 keeps small |
 
 Both backends render through one **Burrow host compositor**: a small Wayland compositor inside the app that draws straight to the Android display using `ASurfaceControl` and `AHardwareBuffer`. **KWin runs nested** as its only client and does all window management. The result is a real, unmodified Plasma session (Desktop or Mobile shell, chosen by form factor) with touch, mouse, keyboard, IME, clipboard and audio wired into Android.
 
@@ -37,7 +37,7 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
 
 ### 2.1 Goals
 - **G0 (north star):** The fastest possible Linux desktop on the device, with the thinnest possible layer between Linux and the hardware, and a Linux-on-DeX-grade UX.
-- **G1:** Boot to a working Plasma 6 desktop on any arm64 Android 15+ device without root. **proot is mandatory, not a fallback of last resort:** it is the default on the Galaxy Tab S9 and must pass the same acceptance tests on the Pixel 9.
+- **G1:** Boot to a working Plasma 6 desktop on any arm64 Android 17+ device without root. **proot is mandatory, not a fallback of last resort:** it is the default on the Galaxy Tab S9 and must pass the same acceptance tests on the Pixel 9.
 - **G2:** Use the fastest path each device supports (AVF over proot; GPU over software), picked automatically by a capability probe, with a manual override.
 - **G3:** No VNC or RDP anywhere. Pixels reach SurfaceFlinger through a native Wayland pipeline.
 - **G4:** Feel native: touch, stylus, hardware keyboard and mouse, Android IME, clipboard, audio out and in, open-URL-in-Android, rotation, resizing, external displays.
@@ -82,13 +82,13 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
 
 | Item | Requirement |
 |---|---|
-| `minSdk` | **35** (Android 15). The proot backend runs on 35+. The **AVF backend requires API 36 (Android 16)+** and is hidden below that (ADR-0001). |
+| `minSdk` | **37** (Android 17, ADR-0007). Both backends run on every supported release; AVF additionally needs device support and the one-time grant (ADR-0001). |
 | `targetSdk` / `compileSdk` | The latest stable API level when implementation starts (≥ 36). Pin it in `libs.versions.toml`. |
 | ABI | `arm64-v8a` only. An `x86_64` build of host-side Rust crates exists **only** for CI and tests, never shipped. |
 | Page size | MUST work on **4 KB and 16 KB** page-size kernels. Every host `.so` and executable is linked with `-Wl,-z,max-page-size=16384`. Use NDK r28+, whose defaults already do this. Guest binaries: see [SPIKE-5]. |
 | RAM | 6 GB+ recommended. On < 4 GB the app warns and suggests Plasma Mobile with lighter defaults. |
 | Storage | ~3.5 GB free for the base install (download plus extracted rootfs, then the download is deleted). |
-| Primary devices | **(P1) Samsung Galaxy Tab S9 series:** Snapdragon 8 Gen 2 for Galaxy, Adreno 740, One UI 7+ (Android 15+), tested in tablet mode **and Samsung DeX**, with a keyboard, mouse and S Pen. **(P2) Google Pixel 9 series:** Tensor G4, Mali-G715, Android 16+, tested on **AVF and proot**, plus an external USB-C monitor. Every milestone's acceptance criteria are checked on both. |
+| Primary devices | **(P1) Samsung Galaxy Tab S9 series:** Snapdragon 8 Gen 2 for Galaxy, Adreno 740, Android 17, tested in tablet mode **and Samsung DeX**, with a keyboard, mouse and S Pen. **(P2) Google Pixel 9 series:** Tensor G4, Mali-G715, Android 17, tested on **AVF and proot**, plus an external USB-C monitor. Every milestone's acceptance criteria are checked on both. |
 | Secondary devices | A MediaTek Dimensity 9x00 device (Mali/Immortalis); any other Snapdragon 8-series device. Best effort; these must not regress. |
 
 ---
@@ -382,7 +382,7 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
   - Create a child `ASurfaceControl` from the `SurfaceView`'s `ANativeWindow` (`ASurfaceControl_createFromWindow`). Layers: `content` (KWin output), one per overlay subsurface (see above), and `cursor` (when a hardware or relative pointer is active).
   - Each frame sends one `ASurfaceTransaction` with `setBuffer` (acquire fence), `setDamageRegion`, `setBufferTransform` (rotation), `setFrameTimeline` (vsync id from `AChoreographer_postVsyncCallback`), and `setFrameRate` matching the client's cadence (60, 90 or 120 Hz, with `ANATIVEWINDOW_CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS`).
   - `setOnComplete` and `setOnCommit` drive `wl_buffer.release`, `wp_presentation_feedback.presented` (with real present timestamps) and `wl_surface.frame` callbacks.
-  - Fallback if `ASurfaceControl` is unavailable or fails: an EGL/GLES 3 path drawing a textured quad into the `ANativeWindow`. It MUST exist for debugging (`debug.burrow.presenter=gles`).
+  - `ASurfaceControl` is the only presenter: every supported release has it (ADR-0007, no GLES fallback).
 - **Frame pacing**
   - Frame callbacks are throttled to Choreographer vsync. While the Activity is hidden, **no frame callbacks are sent** (KWin and its clients idle), except one every 1 s if "keep animating in background" is on.
   - The compositor thread uses ADPF: create an `APerformanceHint` session for the compositor and copy threads, with a target duration equal to the vsync period, and report actual work through `APerformanceHint_reportActualWorkDuration2`. Use `AThermal_getThermalHeadroom` to step down to 60 Hz under thermal pressure.
@@ -685,7 +685,7 @@ Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO
 
 ### M2: Host compositor MVP
 - Compositor core, `wl_shm` path, Smithay xdg-shell, `wl_seat` with keyboard (hardware), pointer (absolute, with the system `PointerIcon` cursor) and touch (direct).
-- `ASurfaceControl` presenter with damage copy, Choreographer pacing, presentation feedback; GLES fallback presenter.
+- `ASurfaceControl` presenter with damage copy, Choreographer pacing, presentation feedback (no GLES fallback, ADR-0007).
 - Subsurfaces, each on its own child `ASurfaceControl` (KWin's overlay layers, §6.6).
 - `burrow-devhost` (winit plus headless).
 
@@ -871,13 +871,13 @@ Unit-test every entry.
 ```json
 {
   "schema": 1,
-  "device": {"manufacturer": "", "model": "", "soc": "", "sdkInt": 35, "pageSize": 4096, "kernel": ""},
+  "device": {"manufacturer": "", "model": "", "soc": "", "sdkInt": 37, "pageSize": 4096, "kernel": ""},
   "cpu": {"cores": 8, "big": 1, "mid": 3, "little": 4},
   "memoryMb": 12288, "freeStorageMb": 40000,
   "gpu": {"vendor": "Qualcomm", "renderer": "Adreno (TM) 740", "vulkanApi": "1.3", "kgslAccessible": true},
   "avf": {"present": true, "protectedVm": true, "nonProtectedVm": true,
            "permissionsGranted": false, "customImageBoot": "untested|ok|failed", "virtioGpu": "unknown"},
-  "proot": {"execStrategy": "A|B", "translationTier": "T0|T1", "sigsysPolicyApi": 36},
+  "proot": {"execStrategy": "A|B", "translationTier": "T0|T1", "sigsysPolicyApi": 37},
   "selection": {"backend": "proot", "backendReason": "AVF permissions not granted",
                 "graphicsTier": "S", "tierReason": "benchmark pending"}
 }

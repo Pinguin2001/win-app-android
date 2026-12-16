@@ -18,10 +18,10 @@ mkdir -p "$jni/arm64-v8a" "$assets"
 "$root/native/build-xkbcommon-android.sh"
 # XKB keyboard data, packaged as assets/xkb (XKB_CONFIG_ROOT at run time).
 "$root/native/build-xkb-data.sh"
-(cd "$root/rust" && cargo ndk -t arm64-v8a -P 35 -o "$jni" build --release -p burrow-android)
+(cd "$root/rust" && cargo ndk -t arm64-v8a -P 37 -o "$jni" build --release -p burrow-android)
 # burrow-bench for Android itself (bionic), named lib*.so so it may be executed: the native
 # baseline next to the guest build that runs under proot (placement bench, SPEC §7).
-(cd "$root/rust" && cargo ndk -t arm64-v8a -P 35 build --release -p burrow-bench)
+(cd "$root/rust" && cargo ndk -t arm64-v8a -P 37 build --release -p burrow-bench)
 install -m 0755 "$root/rust/target/aarch64-linux-android/release/burrow-bench" "$jni/arm64-v8a/libburrow_bench.so"
 "$root/native/build-proot-android.sh" "$jni/arm64-v8a"
 "$root/rootfs/build-test.sh" --out "$root/build/test-rootfs"

@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.burrow.desktop"   // O2 (SPEC §13)
-        minSdk = 35                            // Android 15 (SPEC §4); raising it needs an ADR
+        minSdk = 37                            // Android 17 (SPEC §4, ADR-0007); changing it needs an ADR
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0-m1"

@@ -144,12 +144,10 @@ private fun PermissionsStep() {
 private fun PowerUserStep(runtime: BurrowRuntime) {
     Text("Optional power-user steps", style = MaterialTheme.typography.titleMedium)
     val pkg = LocalContext.current.packageName
-    if (Build.VERSION.SDK_INT >= 36) {
-        AdbCard(
-            "Enable the AVF backend (Android 16+). These permissions can only be granted over adb.",
-            "adb devices\nadb shell pm grant $pkg android.permission.MANAGE_VIRTUAL_MACHINE\nadb shell pm grant $pkg android.permission.USE_CUSTOM_VIRTUAL_MACHINE",
-        ) { OutlinedButton(onClick = { runtime.refreshReport() }) { Text("Re-check") } }
-    }
+    AdbCard(
+        "Enable the AVF backend. These permissions can only be granted over adb.",
+        "adb devices\nadb shell pm grant $pkg android.permission.MANAGE_VIRTUAL_MACHINE\nadb shell pm grant $pkg android.permission.USE_CUSTOM_VIRTUAL_MACHINE",
+    ) { OutlinedButton(onClick = { runtime.refreshReport() }) { Text("Re-check") } }
     AdbCard(
         "Stop Android from killing Linux processes (phantom-process limit). Or: Developer options → Disable child process restrictions.",
         "adb shell settings put global settings_enable_monitor_phantom_procs false",

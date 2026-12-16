@@ -11,7 +11,7 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
-        minSdk = 35
+        minSdk = 37
         // Image releases (SPEC §6.5). Override with -Pburrow.imageBaseUrl=... ; the minisign
         // public key comes from rootfs/minisign.pub (only the public key is ever committed).
         val baseUrl = providers.gradleProperty("burrow.imageBaseUrl")

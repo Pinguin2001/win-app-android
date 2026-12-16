@@ -1,8 +1,8 @@
 //! Minimal hand-written NDK bindings for the presenter (SPEC §6.6): `ASurfaceControl`,
 //! `ASurfaceTransaction`, `AHardwareBuffer`, `AChoreographer`, `ALooper`, `ANativeWindow`.
-//! Declarations follow the NDK headers of API 35 (`android/surface_control.h`,
+//! Declarations follow the NDK headers of API 37 (`android/surface_control.h`,
 //! `android/hardware_buffer.h`, `android/choreographer.h`, `android/looper.h`,
-//! `android/native_window_jni.h`, `android/log.h`). All of them exist at minSdk 35.
+//! `android/native_window_jni.h`, `android/log.h`). All of them exist at minSdk 37 (ADR-0007).
 //!
 //! The safe wrappers below own their handles and release them on drop.
 #![allow(unsafe_code, non_camel_case_types, non_snake_case, dead_code)]

@@ -45,5 +45,5 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
           ../native/build-xkbcommon-android.sh
-          cargo ndk -t arm64-v8a -P 35 -o "$RUNNER_TEMP/jniLibs" build --release -p burrow-android
+          cargo ndk -t arm64-v8a -P 37 -o "$RUNNER_TEMP/jniLibs" build --release -p burrow-android
           python3 -I ../ci/check-guest-elf-align.py --root "$RUNNER_TEMP/jniLibs" --min 0x4000

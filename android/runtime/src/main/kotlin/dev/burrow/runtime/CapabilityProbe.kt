@@ -47,7 +47,7 @@ class CapabilityProbe(private val context: Context, private val paths: RuntimePa
                     ExecStrategy.MEMFD -> "B"
                     null -> "untested"
                 },
-                sigsysPolicyApi = Build.VERSION.SDK_INT.coerceIn(35, 36),
+                sigsysPolicyApi = Build.VERSION.SDK_INT,
             ),
             selection = BackendSelector.select(avf, vendor),
         )
@@ -100,9 +100,8 @@ class CapabilityProbe(private val context: Context, private val paths: RuntimePa
         }
     }.getOrDefault("unknown" to "unknown")
 
-    /** AVF is Android 16+ only (ADR-0001); everything is read reflectively, nothing is booted yet. */
+    /** AVF (ADR-0001; every supported release has the API, ADR-0007); read reflectively, nothing is booted yet. */
     private fun avf(): CapabilityReport.Avf {
-        if (Build.VERSION.SDK_INT < 36) return CapabilityReport.Avf(present = false)
         val granted = listOf(
             "android.permission.MANAGE_VIRTUAL_MACHINE",
             "android.permission.USE_CUSTOM_VIRTUAL_MACHINE",

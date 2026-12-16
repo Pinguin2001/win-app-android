@@ -11,7 +11,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/build/android/xkbcommon}"
 version=1.13.1
 sha256=6802621c81b674e468d2346a8f6d9a48ba5c154b72434a1c9e1a3eaa29f36fb5
-api=35
+api=37
 snapshot="$(cat "$root/rootfs/SNAPSHOT")"
 url="https://snapshot.debian.org/archive/debian/$snapshot/pool/main/libx/libxkbcommon/libxkbcommon_$version.orig.tar.gz"
 

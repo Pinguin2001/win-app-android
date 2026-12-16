@@ -1,5 +1,7 @@
 # ADR-0001: The AVF backend requires Android 16+; proot keeps minSdk 35
 
+> **Amended by [ADR-0007](0007-android-17-minimum-no-gles-presenter.md):** `minSdk` is now 37 (Android 17) for the whole app.
+
 - **Status:** Accepted
 - **Date:** 2026-12-15
 

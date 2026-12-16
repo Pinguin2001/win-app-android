@@ -11,7 +11,7 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
-        minSdk = 35
+        minSdk = 37
         ndk { abiFilters += "arm64-v8a" }
         consumerProguardFiles("consumer-rules.pro")
     }

@@ -7,7 +7,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:?usage: $0 OUT_DIR}"
 ndk="${ANDROID_NDK_HOME:-$(ls -d "${ANDROID_HOME:-/opt/android-sdk}"/ndk/* | sort -V | tail -1)}"
-api=35
+api=37
 tc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 cc="$tc/aarch64-linux-android${api}-clang"
 work="$root/build/proot-android"

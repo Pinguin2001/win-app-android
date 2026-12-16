@@ -1,6 +1,6 @@
 # CLAUDE.md: working rules for this repository
 
-This repo builds **Burrow**: an Android 15+ app that runs a full KDE Plasma 6 desktop. It uses an AVF microVM or proot backend and a native Wayland host compositor.
+This repo builds **Burrow**: an Android 17+ app (minSdk 37, ADR-0007) that runs a full KDE Plasma 6 desktop. It uses an AVF microVM or proot backend and a native Wayland host compositor.
 **`SPEC.md` is the source of truth.** Read it fully before your first change in a session, and re-read the section you are implementing before starting it.
 
 ## How to work
