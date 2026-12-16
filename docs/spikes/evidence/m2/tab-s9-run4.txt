@@ -1,0 +1,22 @@
+Galaxy Tab S9, M2 run 4 (burrow-m2-debug-run4.apk), reported by the owner 2026-12-16.
+
+First try: both buttons exited 127 ("env: can't execute 'weston-simple-shm'") because the
+M1 test image was still installed. After Home -> Reinstall test image:
+
+1. weston-simple-shm: full screen, very smooth.
+2. foot: terminal with prompt; scale fine (slightly small). Output 2800x1752 at scale 1.7083 (densityDpi/160), 120 Hz.
+3. Rotation and Home -> back: foot re-lays out / comes back.
+4. The app crashes when going back from the display to Home (trace requested).
+
+App log excerpt:
+H compositor: 2800x1752 at scale 1.7083334, 120 Hz
+R exec strategy A (A works)
+
+`adb shell dumpsys SurfaceFlinger --list | grep burrow` while foot ran (Android 15 format; our
+child layers and the SurfaceView layer are not in this list, so it is not conclusive):
+RequestedLayerState{63b687c ActivityRecordInputSink dev.burrow.desktop/.DisplayActivity#52158 parentId=52149 z=-2147483648}
+RequestedLayerState{5d160c5 ActivityRecordInputSink dev.burrow.desktop/.MainActivity#52144 parentId=52140 z=-2147483648}
+RequestedLayerState{af4797e dev.burrow.desktop/dev.burrow.desktop.MainActivity#52146 parentId=52140}
+RequestedLayerState{ActivityRecord{27085131 u0 dev.burrow.desktop/.MainActivity t5187}#52140 parentId=52139}
+RequestedLayerState{ActivityRecord{93096282 u0 dev.burrow.desktop/.DisplayActivity t5187}#52149 parentId=52139 z=1}
+RequestedLayerState{9e15335 dev.burrow.desktop/dev.burrow.desktop.DisplayActivity#52150 parentId=52149}
