@@ -23,7 +23,7 @@ esac
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/rust/Cargo.toml" | head -1)"
 (cd "$root/rust" && cargo build -q --release -p burrow-agent --target "$target")
 mkdir -p "$out"; out="$(cd "$out" && pwd)"
-pkg="$(mktemp -d -p "$root/build" guest-deb.XXXXXX)"; trap 'rm -rf "$pkg"' EXIT
+mkdir -p "$root/build"; pkg="$(mktemp -d -p "$root/build" guest-deb.XXXXXX)"; trap 'rm -rf "$pkg"' EXIT
 cp -a "$root/rootfs/debian/burrow-guest/." "$pkg/"
 install -D -m 0755 "$root/rust/target/$target/release/burrow-agent" "$pkg/usr/bin/burrow-agent"
 mkdir -p "$pkg/DEBIAN"
