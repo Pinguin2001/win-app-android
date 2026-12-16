@@ -9,7 +9,9 @@ use std::ffi::c_void;
 use std::os::fd::OwnedFd;
 use std::sync::{Arc, Mutex};
 
-use burrow_compositor::{Layer, LayerId, Physical, Presenter, ShmContent, ShmFormat, Size};
+use burrow_compositor::{
+    Cursor, CursorImage, Layer, LayerId, Physical, Presenter, ShmContent, ShmFormat, Size,
+};
 
 use crate::ndk::{
     self, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, ARect,
@@ -85,6 +87,31 @@ struct AndroidLayer {
     sent: Option<(Layer, i32)>,
 }
 
+/// The host-drawn cursor (SPEC §6.8): shown only while touch drives the pointer (touchpad
+/// mode), where Android shows no pointer of its own. A mouse uses the system `PointerIcon`.
+struct CursorBuffer {
+    buffer: HardwareBuffer,
+    /// Buffer size in pixels.
+    pixels: (i32, i32),
+    /// On-screen size and hotspot, physical pixels.
+    size: (i32, i32),
+    hotspot: (i32, i32),
+}
+
+#[derive(Default)]
+struct SoftCursor {
+    sc: Option<SurfaceControl>,
+    /// The image as an AHB, with its buffer size, on-screen size and hotspot. A new image gets
+    /// a new buffer (cursor changes are rare), so a buffer on screen is never written.
+    image: Option<CursorBuffer>,
+    /// The image must be set on the surface control.
+    image_dirty: bool,
+    /// Wanted: visible at this pointer position (physical pixels).
+    want: Option<(i32, i32)>,
+    /// Last applied visibility and position.
+    applied: Option<(i32, i32)>,
+}
+
 /// Buffers waiting for release, per transaction: (surface control, layer, generation, index).
 type PendingReleases = Vec<(usize, LayerId, u64, usize)>;
 
@@ -105,6 +132,7 @@ pub struct AndroidPresenter {
     /// Transactions applied whose OnComplete has not arrived.
     pub in_flight: usize,
     pub copied_px: u64,
+    cursor: SoftCursor,
 }
 
 impl AndroidPresenter {
@@ -124,7 +152,90 @@ impl AndroidPresenter {
             vsync_id: None,
             in_flight: 0,
             copied_px: 0,
+            cursor: SoftCursor::default(),
         }
+    }
+
+    /// The pointer's look for the software cursor; `scale` draws the host arrow for named
+    /// shapes (the system has the names, but its pointer cannot be shown for touch).
+    pub fn set_cursor_image(&mut self, cursor: &Cursor, scale: f64) {
+        let arrow;
+        let image = match cursor {
+            Cursor::Hidden => None,
+            Cursor::Image(i) => Some(i),
+            Cursor::Named(_) => {
+                arrow = CursorImage::arrow(scale);
+                Some(&arrow)
+            }
+        };
+        self.cursor.image = image.and_then(|i| {
+            let buffer = HardwareBuffer::allocate(
+                i.width as u32,
+                i.height as u32,
+                AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+            )?;
+            let row = i.width as usize * 4;
+            let all = ARect {
+                left: 0,
+                top: 0,
+                right: i.width,
+                bottom: i.height,
+            };
+            buffer.write(None, all, |dst| {
+                let stride = buffer.stride as usize * 4;
+                for (y, src) in i.rgba.chunks_exact(row).enumerate() {
+                    dst[y * stride..y * stride + row].copy_from_slice(src);
+                }
+            })?;
+            Some(CursorBuffer {
+                buffer,
+                pixels: (i.width, i.height),
+                size: i.size,
+                hotspot: i.hotspot,
+            })
+        });
+        self.cursor.image_dirty = true;
+        self.cursor.applied = None;
+    }
+
+    /// Shows the software cursor at `pos` (physical pixels), or hides it with `None`. Applied
+    /// at once in its own small transaction: the cursor never waits for a client frame.
+    pub fn move_cursor(&mut self, pos: Option<(f64, f64)>) {
+        let c = &mut self.cursor;
+        c.want = pos.map(|(x, y)| (x.round() as i32, y.round() as i32));
+        if c.want == c.applied && !c.image_dirty {
+            return;
+        }
+        let Some(root) = &self.root else { return };
+        if c.sc.is_none() {
+            if c.want.is_none() {
+                return;
+            }
+            c.sc = root.child("burrow-cursor");
+            c.image_dirty = true;
+        }
+        let (Some(sc), Some(t)) = (&c.sc, Transaction::new()) else {
+            return;
+        };
+        match (c.want, &c.image) {
+            (Some((x, y)), Some(img)) => {
+                if c.image_dirty {
+                    t.buffer(sc, &img.buffer);
+                    t.scale(
+                        sc,
+                        img.size.0 as f32 / img.pixels.0 as f32,
+                        img.size.1 as f32 / img.pixels.1 as f32,
+                    );
+                    t.z_order(sc, i32::MAX);
+                    c.image_dirty = false;
+                }
+                t.position(sc, x - img.hotspot.0, y - img.hotspot.1);
+                t.show(sc);
+            }
+            _ => t.hide(sc),
+        }
+        t.apply();
+        c.applied = c.want;
     }
 
     pub fn attached(&self) -> bool {
@@ -158,6 +269,9 @@ impl AndroidPresenter {
                     t.remove(sc);
                 }
             }
+            if let Some(sc) = &self.cursor.sc {
+                t.remove(sc);
+            }
             t.remove(root);
             t.apply();
         }
@@ -166,6 +280,8 @@ impl AndroidPresenter {
             l.sent = None;
             l.chain.reset_display();
         }
+        self.cursor.sc = None;
+        self.cursor.applied = None;
         self.pending.clear();
         self.in_flight = 0;
         self.root = None;

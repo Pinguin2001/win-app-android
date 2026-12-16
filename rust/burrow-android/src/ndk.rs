@@ -7,7 +7,7 @@
 //! The safe wrappers below own their handles and release them on drop.
 #![allow(unsafe_code, non_camel_case_types, non_snake_case, dead_code)]
 
-use std::ffi::{CString, c_char, c_int, c_void};
+use std::ffi::{CString, c_char, c_int, c_uint, c_void};
 use std::os::fd::{FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::NonNull;
 
@@ -73,6 +73,7 @@ pub const AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE: u64 = 1 << 8;
 pub const AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY: u64 = 1 << 11;
 
 pub const ASURFACE_TRANSACTION_VISIBILITY_SHOW: i8 = 1;
+pub const ASURFACE_TRANSACTION_VISIBILITY_HIDE: i8 = 0;
 pub const ASURFACE_TRANSACTION_TRANSPARENCY_TRANSLUCENT: i8 = 1;
 pub const ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE: i8 = 2;
 
@@ -238,6 +239,22 @@ unsafe extern "C" {
         out: *mut *mut c_void,
     ) -> c_int;
     pub fn AHardwareBuffer_unlock(buffer: *mut AHardwareBuffer, fence: *mut i32) -> c_int;
+}
+
+unsafe extern "C" {
+    fn eventfd(initval: c_uint, flags: c_int) -> c_int;
+}
+const EFD_CLOEXEC: c_int = 0o2000000;
+const EFD_NONBLOCK: c_int = 0o4000;
+
+/// A non-blocking, close-on-exec eventfd (bionic): a counter another thread or `Looper` can
+/// wait on. Written and read as 8-byte native-endian counts.
+pub fn event_fd() -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::FromRawFd;
+    // SAFETY: plain syscall wrapper; a non-negative result is a new fd we own.
+    let fd = unsafe { eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK) };
+    // SAFETY: `fd` was just created and is owned by nobody else.
+    (fd >= 0).then(|| unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })
 }
 
 #[link(name = "log")]
@@ -417,6 +434,15 @@ impl Transaction {
                 self.t(),
                 sc.as_ptr(),
                 ASURFACE_TRANSACTION_VISIBILITY_SHOW,
+            )
+        }
+    }
+    pub fn hide(&self, sc: &SurfaceControl) {
+        unsafe {
+            ASurfaceTransaction_setVisibility(
+                self.t(),
+                sc.as_ptr(),
+                ASURFACE_TRANSACTION_VISIBILITY_HIDE,
             )
         }
     }

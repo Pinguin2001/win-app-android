@@ -344,6 +344,11 @@ impl Compositor {
         self.state.toplevels.len()
     }
 
+    /// Output scale (physical pixels per logical pixel).
+    pub fn scale(&self) -> f64 {
+        self.state.scale
+    }
+
     /// Current output size in logical units (what toplevels are configured to).
     pub fn logical_size(&self) -> (i32, i32) {
         (self.state.logical_size.w, self.state.logical_size.h)

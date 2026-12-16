@@ -11,8 +11,10 @@
 // This crate is Burrow's FFI module, the one place that is allowed (CLAUDE.md).
 #![allow(unsafe_code)]
 
+pub mod cursor_wire;
 #[cfg(target_os = "android")]
 mod display;
+pub mod input;
 #[cfg(target_os = "android")]
 mod ndk;
 #[cfg(target_os = "android")]

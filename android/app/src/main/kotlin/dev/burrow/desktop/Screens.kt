@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.LinearProgressIndicator
+import dev.burrow.desktop.input.TouchMode
 import dev.burrow.runtime.BurrowRuntime
 import dev.burrow.runtime.DownloadState
 import dev.burrow.runtime.ImageDownloadWorker
@@ -85,15 +86,22 @@ fun HomeScreen(runtime: BurrowRuntime) {
                     Text("CPU placement bench")
                 }
                 Text("Host compositor (M2)", style = MaterialTheme.typography.titleSmall)
+                var touchMode by remember { mutableStateOf(DisplayActivity.defaultTouchMode(context)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, "weston-simple-shm") }) {
+                    for (mode in TouchMode.entries) {
+                        FilterChip(selected = touchMode == mode, onClick = { touchMode = mode }, label = { Text(mode.label) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, touchMode, "weston-simple-shm") }) {
                         Text("weston-simple-shm")
                     }
-                    Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, "foot") }) {
+                    Button(enabled = image != null && !running, onClick = { DisplayActivity.start(context, touchMode, "foot") }) {
                         Text("foot")
                     }
                 }
-                Text("Output appears in Logs.", style = MaterialTheme.typography.bodySmall)
+                Text("Touch mode applies to the touchscreen; keyboard and mouse always work. Output appears in Logs.",
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
         if (runs.isNotEmpty()) {

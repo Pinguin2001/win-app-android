@@ -38,6 +38,57 @@ pub struct CursorImage {
     pub hotspot: (i32, i32),
 }
 
+/// The host's own arrow (B outline, W fill), hotspot at the tip, 12 × 19 logical pixels.
+const ARROW: [&str; 19] = [
+    "B           ",
+    "BB          ",
+    "BWB         ",
+    "BWWB        ",
+    "BWWWB       ",
+    "BWWWWB      ",
+    "BWWWWWB     ",
+    "BWWWWWWB    ",
+    "BWWWWWWWB   ",
+    "BWWWWWWWWB  ",
+    "BWWWWWWWWWB ",
+    "BWWWWWWBBBBB",
+    "BWWWBWWB    ",
+    "BWWBBWWB    ",
+    "BWB  BWWB   ",
+    "BB   BWWB   ",
+    "B     BWWB  ",
+    "      BWWB  ",
+    "       BB   ",
+];
+
+impl CursorImage {
+    /// The host's arrow at an output `scale`, drawn at the next integer multiple and shown at
+    /// `12 × 19 × scale` (where the system pointer is not available: touch-driven pointer).
+    pub fn arrow(scale: f64) -> Self {
+        let k = scale.ceil().clamp(1.0, 8.0) as usize;
+        let (w, h) = (ARROW[0].len() * k, ARROW.len() * k);
+        let mut rgba = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let px = match ARROW[y / k].as_bytes()[x / k] {
+                    b'B' => [0, 0, 0, 255],
+                    b'W' => [255, 255, 255, 255],
+                    _ => [0, 0, 0, 0],
+                };
+                rgba[(y * w + x) * 4..][..4].copy_from_slice(&px);
+            }
+        }
+        let px = |v: usize| ((v as f64) * scale).round() as i32;
+        Self {
+            width: w as i32,
+            height: h as i32,
+            rgba,
+            size: (px(ARROW[0].len()), px(ARROW.len())),
+            hotspot: (0, 0),
+        }
+    }
+}
+
 /// Reads the cursor `surface` into an image for an output of `scale`. `None` if it has no
 /// usable shm buffer (yet).
 pub(crate) fn snapshot(surface: &WlSurface, scale: f64) -> Option<CursorImage> {
@@ -157,6 +208,17 @@ mod tests {
             to_rgba(&px, 1, 1, 4, wl_shm::Format::Abgr8888).unwrap(),
             vec![10, 20, 30, 0]
         );
+    }
+
+    #[test]
+    fn arrow_is_drawn_at_an_integer_multiple_and_shown_at_scale() {
+        let a = CursorImage::arrow(1.7);
+        assert_eq!((a.width, a.height), (24, 38));
+        assert_eq!(a.size, (20, 32));
+        assert_eq!(a.rgba.len(), 24 * 38 * 4);
+        assert_eq!(&a.rgba[..4], &[0, 0, 0, 255]); // tip: outline
+        assert_eq!(&a.rgba[(23 * 4)..(23 * 4 + 4)], &[0, 0, 0, 0]); // top right: clear
+        assert!(ARROW.iter().all(|r| r.len() == 12));
     }
 
     #[test]
