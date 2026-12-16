@@ -147,8 +147,11 @@ pub struct FrameStats {
     frames: u32,
     /// Vsync to `apply`: input, render (copies included) and the transaction, µs.
     work_us: Vec<u32>,
-    /// AHB copies alone, µs.
+    /// AHB writes per frame, µs: release-fence wait, lock, the copy itself, unlock.
+    fence_us: Vec<u32>,
+    lock_us: Vec<u32>,
     copy_us: Vec<u32>,
+    unlock_us: Vec<u32>,
     copied_px: u64,
     /// Work start to present-fence signal, µs (frames with a real present time only).
     latency_us: Vec<u32>,
@@ -161,10 +164,16 @@ pub struct FrameStats {
 }
 
 impl FrameStats {
-    pub fn frame(&mut self, work_ns: u64, copy_ns: u64, copied_px: u64) {
+    /// One submitted frame: its work time, its AHB write times `[fence, lock, copy, unlock]`
+    /// and the pixels copied.
+    pub fn frame(&mut self, work_ns: u64, write_ns: [u64; 4], copied_px: u64) {
         self.frames += 1;
         self.work_us.push((work_ns / 1000) as u32);
-        self.copy_us.push((copy_ns / 1000) as u32);
+        let [fence, lock, copy, unlock] = write_ns.map(|ns| (ns / 1000) as u32);
+        self.fence_us.push(fence);
+        self.lock_us.push(lock);
+        self.copy_us.push(copy);
+        self.unlock_us.push(unlock);
         self.copied_px += copied_px;
     }
 
@@ -197,14 +206,21 @@ impl FrameStats {
         let line = (self.frames > 0 || self.skipped > 0).then(|| {
             let secs = span as f64 / 1e9;
             format!(
-                "frames {} ({:.1}/s), work p50 {} p95 {} µs, copy p50 {} p95 {} µs ({:.1} MPx/s), \
+                "frames {} ({:.1}/s), work p50 {} p95 {} µs, write p50/p95 µs: fence {}/{} \
+                 lock {}/{} copy {}/{} unlock {}/{} ({:.1} MPx/s), \
                  present latency p50 {} p95 {} µs, late {}, no fence {}, skipped {}",
                 self.frames,
                 self.frames as f64 / secs,
                 percentile(&mut self.work_us, 50),
                 percentile(&mut self.work_us, 95),
+                percentile(&mut self.fence_us, 50),
+                percentile(&mut self.fence_us, 95),
+                percentile(&mut self.lock_us, 50),
+                percentile(&mut self.lock_us, 95),
                 percentile(&mut self.copy_us, 50),
                 percentile(&mut self.copy_us, 95),
+                percentile(&mut self.unlock_us, 50),
+                percentile(&mut self.unlock_us, 95),
                 self.copied_px as f64 / 1e6 / secs,
                 percentile(&mut self.latency_us, 50),
                 percentile(&mut self.latency_us, 95),
@@ -301,7 +317,7 @@ mod tests {
         let mut s = FrameStats::default();
         assert_eq!(s.report(1), None, "the first call starts the period");
         for i in 1..=100u64 {
-            s.frame(i * 1000, i * 100, 1000);
+            s.frame(i * 1000, [0, i * 300, i * 100, i * 200], 1000);
             s.presented(Some(i * 10_000), i > 98);
         }
         s.presented(None, false);
@@ -310,7 +326,10 @@ mod tests {
         let line = s.report(1 + REPORT_PERIOD_NS).unwrap();
         assert!(line.contains("frames 100 (20.0/s)"), "{line}");
         assert!(line.contains("work p50 50 p95 95 µs"), "{line}");
-        assert!(line.contains("copy p50 5 p95 9 µs"), "{line}");
+        assert!(
+            line.contains("fence 0/0 lock 15/28 copy 5/9 unlock 10/19"),
+            "{line}"
+        );
         assert!(
             line.contains("present latency p50 500 p95 950 µs"),
             "{line}"

@@ -10,7 +10,7 @@
 #![allow(unsafe_code, non_camel_case_types, non_snake_case, dead_code)]
 
 use std::ffi::{CString, c_char, c_int, c_uint, c_void};
-use std::os::fd::{FromRawFd, IntoRawFd, OwnedFd};
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::NonNull;
 
 #[repr(C)]
@@ -609,16 +609,21 @@ impl HardwareBuffer {
         fence: Option<OwnedFd>,
         region: ARect,
         f: impl FnOnce(&mut [u8]) -> T,
-    ) -> Option<T> {
-        let fence_fd = fence.map_or(-1, IntoRawFd::into_raw_fd);
+    ) -> Option<(T, WriteTimes)> {
+        let t0 = monotonic_ns();
+        // Wait for the release fence here rather than in AHardwareBuffer_lock, so the wait
+        // and the lock itself are timed apart (same semantics: lock waits on it otherwise).
+        if let Some(fence) = fence {
+            wait_fence(&fence);
+        }
+        let t1 = monotonic_ns();
         let mut addr = std::ptr::null_mut();
-        // SAFETY: the buffer is live; AHardwareBuffer_lock waits for and takes ownership of the
-        // fence; `region` is a valid ARect.
+        // SAFETY: the buffer is live; no fence (waited above); `region` is a valid ARect.
         let r = unsafe {
             AHardwareBuffer_lock(
                 self.as_ptr(),
                 AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
-                fence_fd,
+                -1,
                 &region,
                 &mut addr,
             )
@@ -626,17 +631,64 @@ impl HardwareBuffer {
         if r != 0 || addr.is_null() {
             return None;
         }
+        let t2 = monotonic_ns();
         let len = self.stride as usize * self.height as usize * 4;
         // SAFETY: while locked, `addr` maps the whole buffer, stride × height pixels of 4 bytes,
         // and nothing else accesses it from the CPU (the buffer is not on screen: its release
         // fence was waited for above).
         let pixels = unsafe { std::slice::from_raw_parts_mut(addr.cast::<u8>(), len) };
         let out = f(pixels);
+        let t3 = monotonic_ns();
         // SAFETY: paired with the successful lock above; a null fence makes the unlock
         // synchronous, so the buffer is ready when setBuffer is called with no acquire fence.
         unsafe { AHardwareBuffer_unlock(self.as_ptr(), std::ptr::null_mut()) };
-        Some(out)
+        let t4 = monotonic_ns();
+        Some((
+            out,
+            WriteTimes {
+                fence_ns: t1 - t0,
+                lock_ns: t2 - t1,
+                copy_ns: t3 - t2,
+                unlock_ns: t4 - t3,
+            },
+        ))
     }
+}
+
+/// Where the time of one [`HardwareBuffer::write`] went.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WriteTimes {
+    pub fence_ns: u64,
+    pub lock_ns: u64,
+    pub copy_ns: u64,
+    pub unlock_ns: u64,
+}
+
+#[repr(C)]
+struct pollfd {
+    fd: c_int,
+    events: i16,
+    revents: i16,
+}
+const POLLIN: i16 = 1;
+
+unsafe extern "C" {
+    fn poll(fds: *mut pollfd, n: u64, timeout_ms: c_int) -> c_int;
+}
+
+/// Blocks until a sync fence signals (or errors).
+fn wait_fence(fence: &OwnedFd) {
+    use std::os::fd::AsRawFd;
+    let mut p = pollfd {
+        fd: fence.as_raw_fd(),
+        events: POLLIN,
+        revents: 0,
+    };
+    // EINTR: poll again. A fence in error also wakes poll.
+    // SAFETY: `p` is a valid pollfd for the call; the fd is live.
+    while unsafe { poll(&mut p, 1, -1) } < 0
+        && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
+    {}
 }
 
 impl Drop for HardwareBuffer {

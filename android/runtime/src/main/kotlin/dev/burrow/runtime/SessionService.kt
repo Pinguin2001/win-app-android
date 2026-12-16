@@ -32,6 +32,7 @@ class SessionService : LifecycleService() {
             ACTION_HELLO -> runtime.runHello()
             ACTION_PROBES -> runtime.runProbes()
             ACTION_PLACEMENT_BENCH -> runtime.runPlacementBench()
+            ACTION_AHB_BENCH -> runtime.runAhbBench()
             ACTION_INSTALL_TEST_IMAGE -> runtime.installBundledTestImage()
             else -> false
         }
@@ -62,6 +63,7 @@ class SessionService : LifecycleService() {
             ACTION_HELLO -> getString(R.string.session_running_hello)
             ACTION_PROBES -> getString(R.string.session_running_probes)
             ACTION_PLACEMENT_BENCH -> getString(R.string.session_running_placement)
+            ACTION_AHB_BENCH -> getString(R.string.session_running_ahb)
             ACTION_INSTALL_TEST_IMAGE -> getString(R.string.session_installing)
             else -> getString(R.string.session_running)
         }
@@ -80,6 +82,7 @@ class SessionService : LifecycleService() {
         const val ACTION_HELLO = "dev.burrow.action.HELLO"
         const val ACTION_PROBES = "dev.burrow.action.PROBES"
         const val ACTION_PLACEMENT_BENCH = "dev.burrow.action.PLACEMENT_BENCH"
+        const val ACTION_AHB_BENCH = "dev.burrow.action.AHB_BENCH"
         const val ACTION_INSTALL_TEST_IMAGE = "dev.burrow.action.INSTALL_TEST_IMAGE"
         const val ACTION_STOP = "dev.burrow.action.STOP"
         private const val CHANNEL = "session"

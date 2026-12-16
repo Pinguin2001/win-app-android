@@ -6,6 +6,13 @@
 //! the scaffold every proot or loader change already reports numbers with.
 //!
 //! Usage: `burrow-bench [--iterations N] [--path FILE] [--link SYMLINK] [--exec PROGRAM]`
+//!
+//! `burrow-bench ahb …` measures the presenter's damage copy instead (see [`ahb`]); that one
+//! runs on the host (the Android build, `libburrow_bench.so`), not in the guest.
+
+mod ahb;
+#[path = "../../burrow-android/src/pixels.rs"]
+mod pixels;
 
 use std::fs::{self, File};
 use std::process::{Command, Stdio};
@@ -117,6 +124,13 @@ fn run(a: &Args) -> Result<(), String> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("ahb") {
+        if let Err(e) = ahb::parse(std::env::args().skip(2)).and_then(|a| ahb::run(&a)) {
+            eprintln!("burrow-bench ahb: {e}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let result = parse_args().and_then(|a| run(&a));
     if let Err(e) = result {
         eprintln!("burrow-bench: {e}");

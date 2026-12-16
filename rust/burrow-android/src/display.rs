@@ -442,7 +442,7 @@ fn run(
             vsync_requested = false;
             if presenter.attached() && presenter.in_flight < MAX_IN_FLIGHT {
                 presenter.vsync_id = Some(v.id);
-                presenter.copy_ns = 0;
+                presenter.times = ndk::WriteTimes::default();
                 let px_before = presenter.copied_px;
                 let submitted = compositor.render(&mut presenter);
                 let expected_ns = v.expected_present_ns.max(0) as u64;
@@ -450,9 +450,12 @@ fn run(
                 let end_ns = ndk::monotonic_ns();
                 if submitted {
                     let work_ns = end_ns.saturating_sub(wake_ns);
-                    timing
-                        .stats
-                        .frame(work_ns, presenter.copy_ns, presenter.copied_px - px_before);
+                    let w = presenter.times;
+                    timing.stats.frame(
+                        work_ns,
+                        [w.fence_ns, w.lock_ns, w.copy_ns, w.unlock_ns],
+                        presenter.copied_px - px_before,
+                    );
                     if let Some(h) = &hint {
                         h.report(wake_ns as i64, work_ns as i64);
                     }

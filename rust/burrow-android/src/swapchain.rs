@@ -202,16 +202,7 @@ pub fn copy_rects(
         for y in y0..y1 {
             let s = &src[y * src_stride + x0 * 4..y * src_stride + x1 * 4];
             let d = &mut dst[y * dst_stride + x0 * 4..y * dst_stride + x1 * 4];
-            if swap_rb {
-                for (sp, dp) in s.chunks_exact(4).zip(d.chunks_exact_mut(4)) {
-                    dp[0] = sp[2];
-                    dp[1] = sp[1];
-                    dp[2] = sp[0];
-                    dp[3] = sp[3];
-                }
-            } else {
-                d.copy_from_slice(s);
-            }
+            crate::pixels::copy_row(s, d, swap_rb);
         }
         copied += ((x1 - x0) * (y1 - y0)) as u64;
     }

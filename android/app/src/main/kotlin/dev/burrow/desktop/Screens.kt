@@ -82,8 +82,13 @@ fun HomeScreen(runtime: BurrowRuntime) {
                     }
                     OutlinedButton(enabled = running, onClick = { runtime.stop() }) { Text("Stop") }
                 }
-                OutlinedButton(enabled = image != null && !running, onClick = { SessionService.start(context, SessionService.ACTION_PLACEMENT_BENCH) }) {
-                    Text("CPU placement bench")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = image != null && !running, onClick = { SessionService.start(context, SessionService.ACTION_PLACEMENT_BENCH) }) {
+                        Text("CPU placement bench")
+                    }
+                    OutlinedButton(enabled = !running, onClick = { SessionService.start(context, SessionService.ACTION_AHB_BENCH) }) {
+                        Text("Copy bench")
+                    }
                 }
                 Text("Host compositor (M2)", style = MaterialTheme.typography.titleSmall)
                 var touchMode by remember { mutableStateOf(DisplayActivity.defaultTouchMode(context)) }

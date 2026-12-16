@@ -16,6 +16,7 @@ use burrow_compositor::{
 use crate::ndk::{
     self, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, ARect,
     ASurfaceTransactionStats, HardwareBuffer, NativeWindow, SurfaceControl, Transaction,
+    WriteTimes,
 };
 use crate::pacing::Cadence;
 use crate::swapchain::{Rect, Swapchain, copy_rects};
@@ -157,8 +158,8 @@ pub struct AndroidPresenter {
     /// Transactions applied whose OnComplete has not arrived.
     pub in_flight: usize,
     pub copied_px: u64,
-    /// Time spent copying into AHBs since the host last took it.
-    pub copy_ns: u64,
+    /// Time spent writing AHBs (fence wait, lock, copy, unlock) since the host reset it.
+    pub times: WriteTimes,
     /// Highest frame-rate vote (thermal cap).
     rate_cap: Option<f32>,
     cursor: SoftCursor,
@@ -181,7 +182,7 @@ impl AndroidPresenter {
             vsync_id: None,
             in_flight: 0,
             copied_px: 0,
-            copy_ns: 0,
+            times: WriteTimes::default(),
             rate_cap: None,
             cursor: SoftCursor::default(),
         }
@@ -427,16 +428,18 @@ impl Presenter for AndroidPresenter {
                     let region = a.region;
                     let lock_rect = bounds(&region);
                     let src_stride = c.stride as usize;
-                    let start = ndk::monotonic_ns();
                     let copied = a.buffer.write(a.fence, lock_rect, |dst| {
                         let dst_stride = a.buffer.stride as usize * 4;
                         copy_rects(c.data, src_stride, dst, dst_stride, size, &region, swap_rb)
                     });
                     let now = ndk::monotonic_ns();
-                    self.copy_ns += now - start;
                     match copied {
                         None => taken = false,
-                        Some(n) => {
+                        Some((n, times)) => {
+                            self.times.fence_ns += times.fence_ns;
+                            self.times.lock_ns += times.lock_ns;
+                            self.times.copy_ns += times.copy_ns;
+                            self.times.unlock_ns += times.unlock_ns;
                             self.copied_px += n;
                             t.buffer(sc, a.buffer);
                             let damage: Vec<ARect> = c.damage.iter().map(arect).collect();

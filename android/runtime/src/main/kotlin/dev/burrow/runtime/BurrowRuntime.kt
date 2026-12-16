@@ -128,6 +128,18 @@ class BurrowRuntime private constructor(private val app: Context) {
             if (failed.isNotEmpty()) "; failed: ${failed.joinToString { "${it.placement} ${it.mode}" }}" else ""
     }
 
+    /**
+     * Presenter copy bench (M2, measurement only): `burrow-bench ahb` natively, in the app's own
+     * process context: copy kernels, then `AHardwareBuffer` lock / copy / unlock per size, usage
+     * and damage size. Each JSON line is logged; all go to `<external files>/m2-ahb.jsonl`.
+     */
+    fun runAhbBench() = launchJob("ahb bench") {
+        val r = proot.execNative(listOf(paths.bench.path, "ahb"))
+        val lines = r.output.lines().filter { it.startsWith("{") }
+        app.getExternalFilesDir(null)?.let { File(it, "m2-ahb.jsonl").writeText(lines.joinToString("\n", postfix = "\n")) }
+        (r.exitCode == 0 && lines.isNotEmpty()) to "${lines.size} results, exit ${r.exitCode}"
+    }
+
     /** The host compositor's socket (M2): `/run/wayland-0` in the guest, where `/run` is [RuntimePaths.run]. */
     val waylandSocket: File get() = File(paths.run, WAYLAND_SOCKET).also { paths.run.mkdirs() }
 
