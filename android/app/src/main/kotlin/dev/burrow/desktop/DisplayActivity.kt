@@ -45,6 +45,8 @@ import dev.burrow.jni.CursorFrame
 import dev.burrow.jni.CursorWire
 import dev.burrow.jni.InputRing
 import dev.burrow.runtime.BurrowRuntime
+import dev.burrow.runtime.SessionService
+import dev.burrow.runtime.Shell
 import dev.burrow.runtime.LogSource
 import java.io.File
 import kotlin.math.roundToInt
@@ -71,6 +73,8 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
     private val handler = Handler(Looper.getMainLooper())
     private val deadline = Runnable { onTouchDeadline() }
     private lateinit var touchMode: TouchMode
+    /** Set for the Plasma session (M3); null runs a single test client (M2). */
+    private var shell: Shell? = null
     private var touch: TouchProcessor? = null
     private val mouse = MouseInput(1f)
 
@@ -97,6 +101,7 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         runtime = BurrowRuntime.get(this)
         touchMode = intent.getStringExtra(EXTRA_TOUCH_MODE)?.let { runCatching { TouchMode.valueOf(it) }.getOrNull() }
             ?: defaultTouchMode(this)
+        shell = intent.getStringExtra(EXTRA_SHELL)?.let { k -> Shell.entries.firstOrNull { it.key == k } }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -147,7 +152,8 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         val repeatDelay = ViewConfiguration.getKeyRepeatTimeout()
         val repeatRate = 1000 / ViewConfiguration.getKeyRepeatDelay().coerceAtLeast(1)
         handle = runCatching {
-            BurrowDisplay.start(runtime.waylandSocket.path, width, height, scale, refresh, repeatDelay, repeatRate, ring.buffer)
+            val socket = if (shell != null) runtime.paths.desktopSocket.also { it.parentFile?.mkdirs() } else runtime.waylandSocket
+            BurrowDisplay.start(socket.path, width, height, scale, refresh, repeatDelay, repeatRate, ring.buffer)
         }.onFailure { runtime.logs.append(LogSource.HOST, "compositor failed to start: $it") }.getOrElse { return false }
         runtime.logs.append(LogSource.HOST, "compositor: ${width}x$height at scale $scale, ${refresh.roundToInt()} Hz; touch: ${touchMode.label}")
 
@@ -166,6 +172,11 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
             .firstOrNull { it != null && !it.isVirtual && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC }
             ?.let { useLayoutOf(it.id) }
 
+        shell?.let {
+            // The session runs in the foreground service so it outlives this window.
+            SessionService.start(this, SessionService.ACTION_DESKTOP, shell = it)
+            return true
+        }
         val command = intent.getStringArrayExtra(EXTRA_COMMAND)?.toList() ?: listOf("weston-simple-shm")
         if (!runtime.runWaylandClient(command)) {
             runtime.logs.append(LogSource.HOST, "another job is running; start ${command.first()} after it")
@@ -307,9 +318,15 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         cursorFd = null
         if (isFinishing && handle != 0L) {
-            runtime.stop()
-            BurrowDisplay.stop(handle)
+            val h = handle
             handle = 0L
+            if (shell != null) {
+                // Log out first (the session needs its compositor for that), then stop it.
+                runtime.stopThen { BurrowDisplay.stop(h) }
+            } else {
+                runtime.stop()
+                BurrowDisplay.stop(h)
+            }
         }
         super.onDestroy()
     }
@@ -317,10 +334,20 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
     companion object {
         private const val EXTRA_COMMAND = "command"
         private const val EXTRA_TOUCH_MODE = "touchMode"
+        private const val EXTRA_SHELL = "shell"
 
         /** SPEC §6.8 defaults for the Desktop shell: Tablet on tablets, Touchpad on phones. */
         fun defaultTouchMode(context: Context): TouchMode =
             if (context.resources.configuration.smallestScreenWidthDp >= 600) TouchMode.TABLET else TouchMode.TOUCHPAD
+
+        /** The Plasma session (M3) in [shell]. */
+        fun startDesktop(context: Context, touchMode: TouchMode, shell: Shell) {
+            context.startActivity(
+                Intent(context, DisplayActivity::class.java)
+                    .putExtra(EXTRA_SHELL, shell.key)
+                    .putExtra(EXTRA_TOUCH_MODE, touchMode.name),
+            )
+        }
 
         fun start(context: Context, touchMode: TouchMode, vararg command: String) {
             context.startActivity(

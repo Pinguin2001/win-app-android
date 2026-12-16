@@ -26,6 +26,14 @@ data class RuntimePaths(val nativeLibDir: File, val filesDir: File, val cacheDir
     val run get() = File(filesDir, "run")
     val tmp get() = File(filesDir, "tmp")
     val execStrategyCache get() = File(filesDir, "exec-strategy.json")
+    /** The desktop session's `XDG_RUNTIME_DIR` (`/run/user/1000` in the guest). */
+    val userRun get() = File(run, "user/${DesktopSession.UID}")
+    /** The host compositor's socket for the desktop session (`$XDG_RUNTIME_DIR/burrow-0`). */
+    val desktopSocket get() = File(userRun, DesktopSession.SOCKET_NAME)
+    /** The agent's control socket (`$XDG_RUNTIME_DIR/burrow/control.sock`, SPEC §6.9). */
+    val controlSocket get() = File(userRun, "burrow/control.sock")
+    /** Fake `/proc` files the host keeps current (SPEC §6.3). */
+    val fakeProc get() = File(filesDir, "fake-proc")
     /** `burrow-bench` built for Android itself: the native baseline of the placement bench. */
     val bench get() = File(nativeLibDir, "libburrow_bench.so")
 
@@ -63,6 +71,7 @@ class ProotRuntime(
         cpus: Set<Int>? = null,
         timeoutMillis: Long = 10 * 60_000L,
         rootfs: File = paths.currentRootfs() ?: error("no image installed"),
+        fakeProc: File? = null,
     ): ExecResult {
         for (d in listOf(paths.prootTmp, paths.home, paths.run, File(paths.run, "shm"), paths.tmp)) d.mkdirs()
         val spec = ProotSpec(
@@ -73,6 +82,7 @@ class ProotRuntime(
             home = paths.home.path,
             runDir = paths.run.path,
             tmpDir = paths.tmp.path,
+            fakeProc = fakeProc?.path,
             identity = identity,
             execStrategy = strategy,
             sigsysLog = sigsysLog,

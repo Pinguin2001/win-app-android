@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,7 @@ import dev.burrow.runtime.ImageDownloadWorker
 import dev.burrow.runtime.JobState
 import dev.burrow.runtime.LogSource
 import dev.burrow.runtime.SessionService
+import dev.burrow.runtime.Shell
 import dev.burrow.runtime.label
 
 @Composable
@@ -103,8 +105,23 @@ fun HomeScreen(runtime: BurrowRuntime) {
                         Text("Copy bench")
                     }
                 }
-                Text("Host compositor (M2)", style = MaterialTheme.typography.titleSmall)
                 var touchMode by remember { mutableStateOf(DisplayActivity.defaultTouchMode(context)) }
+                Text("Plasma (M3)", style = MaterialTheme.typography.titleSmall)
+                val prefs = remember { context.getSharedPreferences("burrow", 0) }
+                var shellPref by remember { mutableStateOf(prefs.getString(Shell.PREF_KEY, Shell.PREF_DEFAULT) ?: Shell.PREF_DEFAULT) }
+                val smallestWidth = LocalConfiguration.current.smallestScreenWidthDp
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((key, label) in listOf("desktop" to "Desktop", "mobile" to "Mobile", "auto" to "Automatic")) {
+                        FilterChip(selected = shellPref == key, onClick = {
+                            shellPref = key; prefs.edit().putString(Shell.PREF_KEY, key).apply()
+                        }, label = { Text(label) })
+                    }
+                }
+                Button(enabled = image != null && !running, onClick = {
+                    DisplayActivity.startDesktop(context, touchMode, Shell.resolve(shellPref, smallestWidth))
+                }) { Text("Start desktop") }
+                Text("Needs the full image (Install image from file). Back or Stop logs out.", style = MaterialTheme.typography.bodySmall)
+                Text("Host compositor (M2)", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (mode in TouchMode.entries) {
                         FilterChip(selected = touchMode == mode, onClick = { touchMode = mode }, label = { Text(mode.label) })

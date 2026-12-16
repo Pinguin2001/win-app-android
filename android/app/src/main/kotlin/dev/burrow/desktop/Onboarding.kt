@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.burrow.runtime.BurrowRuntime
 import dev.burrow.runtime.JobState
 import dev.burrow.runtime.SessionService
+import dev.burrow.runtime.Shell
 
 private enum class Step { Probe, Backend, Image, Permissions, PowerUser, Samsung }
 
@@ -98,10 +99,11 @@ private fun BackendStep(runtime: BurrowRuntime) {
     Text("Backend", style = MaterialTheme.typography.titleMedium)
     report?.let { Text("${it.selection.backend} — ${it.selection.backendReason}") }
     Text("Desktop shell", style = MaterialTheme.typography.titleMedium)
-    var shell by rememberSaveable { mutableStateOf(prefs.getString("shell", "auto") ?: "auto") }
-    for ((key, label) in listOf("auto" to "Automatic (by screen size)", "desktop" to "Plasma Desktop", "mobile" to "Plasma Mobile")) {
+    Text("You can change this later on Home.", style = MaterialTheme.typography.bodySmall)
+    var shell by rememberSaveable { mutableStateOf(prefs.getString(Shell.PREF_KEY, Shell.PREF_DEFAULT) ?: Shell.PREF_DEFAULT) }
+    for ((key, label) in listOf("desktop" to "Plasma Desktop", "mobile" to "Plasma Mobile", "auto" to "Automatic (Mobile below 600 dp)")) {
         Row(Modifier.fillMaxWidth().selectable(selected = shell == key, onClick = {
-            shell = key; prefs.edit().putString("shell", key).apply()
+            shell = key; prefs.edit().putString(Shell.PREF_KEY, key).apply()
         }), verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = shell == key, onClick = null)
             Text(label, Modifier.padding(start = 8.dp))

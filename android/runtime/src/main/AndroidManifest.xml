@@ -8,6 +8,8 @@
     <!-- Image download (ImageDownloadWorker, a WorkManager foreground worker). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The guest's /etc/resolv.conf follows Android's active network (SPEC §6.3 DNS). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application>
         <!-- SPEC §6.1: specialUse foreground service that owns the user-started Linux session. -->

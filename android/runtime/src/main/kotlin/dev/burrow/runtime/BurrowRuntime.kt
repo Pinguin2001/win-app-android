@@ -2,6 +2,8 @@ package dev.burrow.runtime
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
+import dev.burrow.jni.BurrowSession
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -11,7 +13,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -189,8 +195,107 @@ class BurrowRuntime private constructor(private val app: Context) {
         r.ok to "exit ${r.exitCode} after ${r.millis} ms"
     }
 
+    /** The running desktop session's agent link (0 when none), for a graceful stop. */
+    @Volatile private var desktopAgent = 0L
+
+    /**
+     * M3: the Plasma session under proot (SPEC §6.3, §6.9, Appendix D). It needs the host
+     * compositor on [RuntimePaths.desktopSocket] (DisplayActivity starts it first) and the
+     * full image. Runs until the session ends; [stop] asks it to log out first.
+     */
+    fun runDesktop(shell: Shell) = launchJob("desktop ${shell.key}") {
+        val t0 = SystemClock.elapsedRealtime()
+        val rootfs = paths.currentRootfs() ?: error("no image installed")
+        if (!File(rootfs, DesktopSession.SESSION_START.removePrefix("/")).exists()) {
+            logs.append(LogSource.RUNTIME, "the installed image ${_image.value} has no Plasma session: install the full image (Home → Install image from file)")
+            return@launchJob false to "no Plasma in the installed image"
+        }
+        val strategy = selectStrategy()
+        paths.userRun.mkdirs()
+        paths.userRun.setReadable(false, false); paths.userRun.setReadable(true, true)
+        paths.userRun.setExecutable(false, false); paths.userRun.setExecutable(true, true)
+        val agent = BurrowSession.agentListen(paths.controlSocket.path, appVersion.toString())
+        val cpu = _report.value?.cpu
+        val fakeProc = BurrowSession.fakeProcStart(
+            paths.fakeProc.path, cpu?.cores ?: Runtime.getRuntime().availableProcessors(),
+            System.getProperty("os.version") ?: "", SystemClock.elapsedRealtime() / 1000.0,
+        )
+        val dns = DnsWriter(app, File(rootfs, "etc/resolv.conf"), logs).also { it.start() }
+        desktopAgent = agent
+        try {
+            coroutineScope {
+                val watch = launch { watchAgent(agent, t0) }
+                val env = DesktopSession.guestEnv(
+                    shell, java.util.Locale.getDefault(), java.util.TimeZone.getDefault().id,
+                    // llvmpipe threads: the big and mid cores (Appendix D).
+                    cpu?.let { it.big + it.mid } ?: Runtime.getRuntime().availableProcessors(),
+                )
+                logs.append(LogSource.RUNTIME, "desktop: ${shell.key} shell, LANG=${env["LANG"]}, ${env["LP_NUM_THREADS"]} render threads; proot starting at +${SystemClock.elapsedRealtime() - t0} ms")
+                val r = proot.exec(
+                    listOf(DesktopSession.SESSION_START, shell.key), strategy,
+                    identity = Identity.User(DesktopSession.UID, DesktopSession.UID), env = env,
+                    timeoutMillis = 30L * 24 * 3600_000, fakeProc = paths.fakeProc,
+                )
+                watch.cancel()
+                val state = AgentState.parse(BurrowSession.agentState(agent))
+                (r.exitCode == 0) to "session ended: exit ${r.exitCode}" + (state?.exited?.let { ", SessionExited $it" } ?: "")
+            }
+        } finally {
+            desktopAgent = 0L
+            dns.stop()
+            BurrowSession.close(fakeProc)
+            BurrowSession.close(agent)
+        }
+    }
+
+    /** [stop], then [after] once the job has ended (at most ~12 s later). */
+    fun stopThen(after: () -> Unit) {
+        stop()
+        scope.launch {
+            withTimeoutOrNull(12_000) { _job.first { it !is JobState.Running } }
+            after()
+        }
+    }
+
+    /** Logs the cold-start phases as the agent reports them (SPEC §7: tap Start → panel). */
+    private suspend fun watchAgent(agent: Long, t0: Long) {
+        var connected = false
+        while (true) {
+            val s = AgentState.parse(BurrowSession.agentState(agent)) ?: return
+            val now = SystemClock.elapsedRealtime() - t0
+            if (s.connected && !connected) {
+                connected = true
+                logs.append(LogSource.RUNTIME, "desktop: agent ${s.agentVersion} connected at +$now ms")
+            }
+            if (s.refused) {
+                logs.append(LogSource.RUNTIME, "desktop: the image's agent speaks another protocol: update the image")
+                return
+            }
+            s.readyMs?.let {
+                logs.append(LogSource.RUNTIME, "desktop: SessionReady (plasmashell on the bus) at +$now ms; agent start → ready $it ms")
+                return
+            }
+            delay(if (now < 60_000) 100 else 1000)
+        }
+    }
+
+    /**
+     * Stops the current job. A desktop session is asked to log out first (SPEC §6.13: up to
+     * 10 s), then proot is killed with everything in it.
+     */
     fun stop() {
-        current?.cancel()
+        val agent = desktopAgent
+        if (agent != 0L && BurrowSession.agentRequestStop(agent)) {
+            logs.append(LogSource.RUNTIME, "desktop: logging out")
+            scope.launch {
+                if (withTimeoutOrNull(10_000) { _job.first { it !is JobState.Running } } == null) {
+                    logs.append(LogSource.RUNTIME, "desktop: no logout within 10 s, killing the session")
+                    current?.cancel()
+                }
+            }
+        } else {
+            current?.cancel()
+        }
     }
 
     private suspend fun selectStrategy(): ExecStrategy {

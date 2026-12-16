@@ -119,7 +119,8 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
 - [x] Debug builds: Home → *Install image from file* ([ADR-0009](adr/0009-debug-image-sideload.md)). It takes the artifact zip, checked against its `SHA256SUMS` / `manifest.json`, or a bare `.tar.zst` (hash logged), and installs it as `dev-<sha>` through the normal extractor in the foreground service. Never in release builds. `SideloadImageTest` (8).
 - [x] Fake `/proc` writer (`burrow-runtime::fakeproc`): `stat`, `loadavg`, `uptime`, `version`, `vmstat`. CPU counters come from the app's own processes (same uid), and the files are refreshed every 2 s by a thread. 6 tests.
 - [x] `ci/plasma-proot-sim.sh`: the M3 device path on desktop. The full amd64 image runs Plasma under proot with the Android filter, as uid 1000, with fake `/proc`, against devhost: **PASS** ([log](spikes/evidence/m3/plasma-proot-sim.txt), [Kickoff](spikes/evidence/m3/proot-sim-launcher.jpg)). SessionReady comes 4.0 s after proot start and the panel at 8.5 s; the launcher opens and logout is clean. Found and fixed on the way: proot had no translation for `creat(2)` after SIGSYS (x86_64 only), so ksmserver could not lock `~/.ICEauthority` (`patches/proot/0005`). `session-start` compiles the session's locale on first use (+1.5 s once).
-- [ ] Shell selection Desktop/Mobile, fake `/proc`, DNS, process-count trims, phantom-process card, Samsung onboarding, cold-start phase split.
+- [x] App: Home → *Plasma (M3)*: shell chips (Desktop by default, Mobile, Automatic; onboarding asks the same) and **Start desktop**. The display starts the compositor on `files/run/user/1000/burrow-0`, then the foreground service runs `session-start <shell>` under proot as uid 1000 (Appendix D environment: Android locale and time zone, `LP_NUM_THREADS` = big + mid cores) with fake `/proc` and the agent socket. `/etc/resolv.conf` follows the active network (`DnsWriter`). Logs show the cold-start phases (agent connected, SessionReady). Back or *Stop* asks the agent to log out, kills the session after 10 s, then stops the compositor. `DesktopSessionTest` (5); native `session.rs` (2) and `AgentLink::close` (1).
+- [ ] Still open: Mobile shell on a device, process-count trims checked on the device, phantom-process detection with its fix-it card (the onboarding adb card exists), KWin first-frame phase in the cold-start split, session outliving the display.
 - [ ] Plasma 6.8 + patched KWin `.debs` (overlays).
 
 **Acceptance (SPEC §11)**
@@ -135,6 +136,18 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M3 run 1: Plasma Desktop on the Tab S9 (proot)
+1. **Phantom-process limit off** (Plasma runs ~30 processes; Android kills "phantom" children beyond 32): `adb shell settings put global settings_enable_monitor_phantom_procs false`, or Developer options → *Disable child process restrictions*.
+2. **Image:** on the branch's newest green `rootfs` run (Actions → rootfs → `claude/wizardly-bohr-xa7o65`), download the artifact **`rootfs-full-arm64`** (a ~530 MB zip) and copy it to the tablet as it is (don't unzip).
+3. Install `build/apk/burrow-m3-run1-debug.apk` (debug build). Home → **Install image from file** → pick the zip. Expected in Logs: `copied … MiB` lines, then `image rootfs-…-full-arm64.tar.zst: SHA-256 … matches its SHA256SUMS`, then `installed dev-… in … ms`. Extraction takes a few minutes (2.3 GB).
+4. Home → Plasma: **Desktop** (default) → **Start desktop**. Expected:
+   - Logs: `desktop: desktop shell, LANG=…`, `agent 0.1.0 connected at +… ms`, `SessionReady (plasmashell on the bus) at +… ms`;
+   - the screen: the wallpaper, then the panel at the bottom.
+   - The first start also compiles your locale (about 1 s more).
+5. Try: the launcher (bottom left), Konsole (type with the German layout; `getent hosts debian.org` checks DNS), Dolphin, System Settings. Mouse, keyboard and touch (Tablet mode) as in M2.
+6. **Back** → Logs: `desktop: logging out`, then `session ended: exit 0, SessionExited 0`.
+7. Share logs (Logs → *Share logs*) and send them with: the two `+… ms` times, what worked, and what didn't. If the panel never appears, also send `adb logcat -d | grep -iE "burrow|avc"`.
 
 ### M2 run 8: copy bench + split write stats (Tab S9)
 Install `burrow-m2-debug-run8.apk` (no image reinstall needed).

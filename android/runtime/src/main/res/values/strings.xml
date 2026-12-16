@@ -7,6 +7,7 @@
     <string name="session_running_probes">Running the compatibility probes…</string>
     <string name="session_running_placement">Running the CPU placement bench…</string>
     <string name="session_running_ahb">Running the presenter copy bench…</string>
+    <string name="session_running_desktop">Plasma session running</string>
     <string name="session_installing">Installing the Linux image…</string>
     <string name="session_open">Open</string>
     <string name="session_stop">Stop</string>

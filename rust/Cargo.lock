@@ -80,6 +80,7 @@ name = "burrow-android"
 version = "0.1.0"
 dependencies = [
  "burrow-compositor",
+ "burrow-proto",
  "burrow-runtime",
  "jni",
  "serde_json",

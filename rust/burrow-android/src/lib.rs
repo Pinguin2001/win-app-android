@@ -21,6 +21,7 @@ pub mod pacing;
 pub mod pixels;
 #[cfg(target_os = "android")]
 mod presenter;
+pub mod session;
 pub mod swapchain;
 
 use burrow_runtime::{image, proot::ProotSpec};
