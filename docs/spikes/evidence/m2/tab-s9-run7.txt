@@ -1,0 +1,52 @@
+# Tab S9 M2 run 7 (2026-12-16): burrow-m2-debug-run7.apk (sha256 5d71a2a3...), 2800x1752 @120 Hz, scale 1.708
+# Visual: subsurfaces correct and very smooth (owner). In-app log: burrow-subsurfaces 116-120 fps.
+
+## adb logcat -d -s Burrow/compositor (sessions: subsurfaces, weston-simple-shm, foot, subsurfaces again)
+--------- beginning of main
+12-16 13:38:48.810 30419 30782 I Burrow/compositor: frame pacing: 120.0 Hz, ADPF on, thermal on
+12-16 13:38:48.810 30419 30782 I Burrow/compositor: compositor on /data/user/0/dev.burrow.desktop/files/run/wayland-0
+12-16 13:38:48.828 30419 30782 I Burrow/compositor: keyboard layout de()
+12-16 13:38:53.842 30419 30782 I Burrow/compositor: frames 583 (116.4/s), work p50 1437 p95 2090 µs, copy p50 852 p95 1200 µs (49.9 MPx/s), present latency p50 16144 p95 16352 µs, late 1, no fence 1, skipped 0
+12-16 13:38:58.842 30419 30782 I Burrow/compositor: frames 597 (119.4/s), work p50 1928 p95 2200 µs, copy p50 1101 p95 1273 µs (50.2 MPx/s), present latency p50 16043 p95 16204 µs, late 0, no fence 0, skipped 0
+12-16 13:39:03.843 30419 30782 I Burrow/compositor: frames 599 (119.8/s), work p50 1932 p95 2214 µs, copy p50 1108 p95 1262 µs (50.4 MPx/s), present latency p50 16047 p95 16207 µs, late 0, no fence 0, skipped 0
+12-16 13:39:08.851 30419 30782 I Burrow/compositor: frames 598 (119.4/s), work p50 1849 p95 2406 µs, copy p50 1060 p95 1466 µs (50.2 MPx/s), present latency p50 16070 p95 16262 µs, late 0, no fence 0, skipped 0
+12-16 13:39:13.857 30419 30782 I Burrow/compositor: frames 599 (119.6/s), work p50 1939 p95 2393 µs, copy p50 1103 p95 1490 µs (50.3 MPx/s), present latency p50 16034 p95 16212 µs, late 0, no fence 0, skipped 0
+12-16 13:39:18.859 30419 30782 I Burrow/compositor: frames 593 (118.6/s), work p50 1963 p95 2442 µs, copy p50 1121 p95 1510 µs (49.9 MPx/s), present latency p50 16015 p95 16223 µs, late 0, no fence 0, skipped 0
+12-16 13:39:23.867 30419 30782 I Burrow/compositor: frames 593 (118.4/s), work p50 1896 p95 2316 µs, copy p50 1086 p95 1394 µs (49.8 MPx/s), present latency p50 16067 p95 16224 µs, late 4, no fence 0, skipped 0
+12-16 13:39:27.818 30419 30782 I Burrow/compositor: compositor stopped
+12-16 13:39:59.733 31327 31432 I Burrow/compositor: frame pacing: 120.0 Hz, ADPF on, thermal on
+12-16 13:39:59.733 31327 31432 I Burrow/compositor: compositor on /data/user/0/dev.burrow.desktop/files/run/wayland-0
+12-16 13:39:59.742 31327 31432 I Burrow/compositor: keyboard layout de()
+12-16 13:40:04.755 31327 31432 I Burrow/compositor: frames 319 (63.8/s), work p50 5925 p95 7308 µs, copy p50 5197 p95 6458 µs (288.4 MPx/s), present latency p50 32587 p95 32863 µs, late 3, no fence 1, skipped 1
+12-16 13:40:09.763 31327 31432 I Burrow/compositor: frames 283 (56.5/s), work p50 6700 p95 7953 µs, copy p50 5950 p95 7033 µs (267.0 MPx/s), present latency p50 32646 p95 32897 µs, late 3, no fence 0, skipped 0
+12-16 13:40:14.765 31327 31432 I Burrow/compositor: frames 270 (54.0/s), work p50 6811 p95 8496 µs, copy p50 6030 p95 7483 µs (255.1 MPx/s), present latency p50 32645 p95 32872 µs, late 0, no fence 0, skipped 0
+12-16 13:40:17.913 31327 31432 I Burrow/compositor: compositor stopped
+12-16 13:40:39.595 31747 31814 I Burrow/compositor: frame pacing: 120.0 Hz, ADPF on, thermal on
+12-16 13:40:39.595 31747 31814 I Burrow/compositor: compositor on /data/user/0/dev.burrow.desktop/files/run/wayland-0
+12-16 13:40:39.603 31747 31814 I Burrow/compositor: keyboard layout de()
+12-16 13:40:44.609 31747 31814 I Burrow/compositor: frames 22 (4.4/s), work p50 6541 p95 9886 µs, copy p50 5440 p95 8128 µs (3.0 MPx/s), present latency p50 16384 p95 65806 µs, late 8, no fence 1, skipped 0
+12-16 13:40:49.713 31747 31814 I Burrow/compositor: frames 92 (18.0/s), work p50 7840 p95 10475 µs, copy p50 6667 p95 9185 µs (0.2 MPx/s), present latency p50 24325 p95 32753 µs, late 56, no fence 0, skipped 0
+12-16 13:40:55.050 31747 31814 I Burrow/compositor: frames 75 (14.1/s), work p50 7507 p95 16730 µs, copy p50 6527 p95 15914 µs (46.8 MPx/s), present latency p50 24181 p95 32851 µs, late 40, no fence 0, skipped 0
+12-16 13:41:00.059 31747 31814 I Burrow/compositor: frames 85 (17.0/s), work p50 10999 p95 16337 µs, copy p50 9948 p95 15443 µs (198.8 MPx/s), present latency p50 24184 p95 32847 µs, late 73, no fence 0, skipped 0
+12-16 13:41:06.487 31747 31814 I Burrow/compositor: frames 21 (3.3/s), work p50 8743 p95 13783 µs, copy p50 7925 p95 12900 µs (14.4 MPx/s), present latency p50 24345 p95 66101 µs, late 15, no fence 0, skipped 0
+12-16 13:41:12.628 31747 31814 I Burrow/compositor: frames 15 (2.4/s), work p50 9934 p95 16626 µs, copy p50 8291 p95 15148 µs (8.8 MPx/s), present latency p50 32574 p95 66169 µs, late 9, no fence 0, skipped 0
+12-16 13:41:17.406 31747 31814 I Burrow/compositor: compositor stopped
+12-16 13:43:57.457 31747  1879 I Burrow/compositor: frame pacing: 120.0 Hz, ADPF on, thermal on
+12-16 13:43:57.457 31747  1879 I Burrow/compositor: compositor on /data/user/0/dev.burrow.desktop/files/run/wayland-0
+12-16 13:43:57.464 31747  1879 I Burrow/compositor: keyboard layout de()
+12-16 13:44:02.483 31747  1879 I Burrow/compositor: frames 584 (116.7/s), work p50 1235 p95 1560 µs, copy p50 730 p95 917 µs (49.5 MPx/s), present latency p50 16296 p95 16394 µs, late 1, no fence 1, skipped 0
+12-16 13:44:07.483 31747  1879 I Burrow/compositor: frames 598 (119.6/s), work p50 1292 p95 1567 µs, copy p50 767 p95 938 µs (50.3 MPx/s), present latency p50 16290 p95 16369 µs, late 0, no fence 0, skipped 0
+12-16 13:44:12.492 31747  1879 I Burrow/compositor: frames 597 (119.2/s), work p50 1329 p95 1575 µs, copy p50 793 p95 958 µs (50.1 MPx/s), present latency p50 16304 p95 16369 µs, late 0, no fence 0, skipped 0
+12-16 13:44:23.475 31747  1879 I Burrow/compositor: frames 156 (14.2/s), work p50 1223 p95 2140 µs, copy p50 688 p95 1262 µs (6.0 MPx/s), present latency p50 16325 p95 24682 µs, late 48, no fence 0, skipped 0
+12-16 13:44:28.483 31747  1879 I Burrow/compositor: frames 581 (116.0/s), work p50 1217 p95 1590 µs, copy p50 728 p95 946 µs (49.3 MPx/s), present latency p50 16364 p95 24672 µs, late 272, no fence 0, skipped 8
+
+## dumpsys SurfaceFlinger --list | grep burrow (subsurfaces running)
+burrow#61897 parentId=61895 (SurfaceView BLAST)
+burrow-layer-17#61898 parentId=61897
+burrow-layer-18#61899 parentId=61897 z=1
+burrow-layer-19#61900 parentId=61897 z=2
+
+## dumpsys SurfaceFlinger (excerpt)
+FrameRateOverrides setFrameRate= (uid 10726, 120.00 Hz)
+burrow-layer-18 (animation, bounds 68,68 .. 820x513): frame=2446, frameRate: 120.00 Hz
+burrow-layer-19 (overlay, 376x205): frame=101, frameRate 0 (no vote: static)
