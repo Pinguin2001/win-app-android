@@ -72,7 +72,7 @@ docker run --rm "${extra[@]}" -v "$work:/work" -w /work \
     for d in ../*.deb; do
       case "$d" in *-dev_*|*dbgsym*) ;; *) cp "$d" /work/debs/ ;; esac
     done
-  '
+  ' >&2  # stdout carries only the .deb paths (callers read it)
 mkdir -p "$dest"
 mv "$work"/debs/*.deb "$dest/"
 ls "$dest"/*.deb
