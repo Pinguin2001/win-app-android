@@ -1,0 +1,12 @@
+# Tab S9 M2 run 8 (2026-12-16): adb logcat -s Burrow/compositor with split write stats (two sessions: 14:13:04 ~11 s at 120 fps, 14:13:31 foot 5 frames)
+--------- beginning of main
+12-16 14:13:04.042 19414 26266 I Burrow/compositor: frame pacing: 120.0 Hz, ADPF on, thermal on
+12-16 14:13:04.042 19414 26266 I Burrow/compositor: compositor on /data/user/0/dev.burrow.desktop/files/run/wayland-0
+12-16 14:13:04.055 19414 26266 I Burrow/compositor: keyboard layout de()
+12-16 14:13:09.063 19414 26266 I Burrow/compositor: frames 589 (117.8/s), work p50 1685 p95 1986 µs, write p50/p95 µs: fence 9/13 lock 147/220 copy 930/1014 unlock 104/171 (127.5 MPx/s), present latency p50 16325 p95 16389 µs, late 1, no fence 1, skipped 0
+12-16 14:13:14.063 19414 26266 I Burrow/compositor: frames 600 (120.0/s), work p50 1718 p95 1995 µs, write p50/p95 µs: fence 9/13 lock 156/213 copy 953/1024 unlock 109/154 (130.6 MPx/s), present latency p50 16330 p95 16382 µs, late 0, no fence 0, skipped 0
+12-16 14:13:15.801 19414 26266 I Burrow/compositor: compositor stopped
+12-16 14:13:31.345 19414 26402 I Burrow/compositor: frame pacing: 120.0 Hz, ADPF on, thermal on
+12-16 14:13:31.345 19414 26402 I Burrow/compositor: compositor on /data/user/0/dev.burrow.desktop/files/run/wayland-0
+12-16 14:13:31.351 19414 26402 I Burrow/compositor: keyboard layout de()
+12-16 14:13:36.996 19414 26402 I Burrow/compositor: frames 5 (0.9/s), work p50 1348 p95 2861 µs, write p50/p95 µs: fence 0/17 lock 51/373 copy 478/1685 unlock 19/170 (0.6 MPx/s), present latency p50 15975 p95 16096 µs, late 0, no fence 1, skipped 0
