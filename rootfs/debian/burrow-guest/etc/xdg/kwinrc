@@ -1,0 +1,7 @@
+# Burrow defaults (SPEC §6.5). Users override them in ~/.config.
+[Compositing]
+LatencyPolicy=Low
+
+[Plugins]
+blurEnabled=false
+contrastEnabled=false

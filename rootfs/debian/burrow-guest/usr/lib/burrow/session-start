@@ -1,0 +1,39 @@
+#!/bin/sh
+# Burrow session start (SPEC §6.9, Appendix D): runs as the guest user under proot (or in the
+# AVF VM). Sets the Tier S environment, clears state a killed session leaves behind, and runs
+# the Plasma shell under burrow-agent inside its own session bus.
+# Usage: session-start [desktop|mobile]   (default: $BURROW_SHELL, else desktop)
+# The host sets WAYLAND_DISPLAY (its compositor socket in $XDG_RUNTIME_DIR), BURROW_CONTROL,
+# LANG/TZ and LP_NUM_THREADS; everything else has a default here.
+set -eu
+shell=${1:-${BURROW_SHELL:-desktop}}
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-burrow-0}"
+export BURROW_CONTROL="${BURROW_CONTROL:-$XDG_RUNTIME_DIR/burrow/control.sock}"
+# Tier S: KWin composites on the CPU. Burrow's patched KWin (>= 6.8, ADR-0005) does it with
+# surfaceless GL on llvmpipe; stock KWin 6.7 with QPainter.
+if [ -e /usr/share/burrow/kwin-surfaceless ]; then
+  export BURROW_KWIN_SURFACELESS=1 GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"
+else
+  export KWIN_COMPOSE="${KWIN_COMPOSE:-Q}"
+fi
+export QT_QUICK_BACKEND="${QT_QUICK_BACKEND:-software}"
+export PLASMA_USE_QT_SCALING=1
+# rseq is blocked by Android's seccomp filter (SPIKE-2): without this, a trap per new thread.
+export GLIBC_TUNABLES="${GLIBC_TUNABLES:-glibc.pthread.rseq=0}"
+
+# A killed session leaves QLockFiles whose PID a new session may reuse; QLockFile then waits
+# forever. Also stale Wayland/X sockets and locks from the last run.
+rm -f "$HOME"/.local/state/*.lock "$HOME"/.cache/*.lock 2>/dev/null || true
+rm -f "$XDG_RUNTIME_DIR"/wayland-[0-9]* "$XDG_RUNTIME_DIR"/kwin-* 2>/dev/null || true
+rm -rf /tmp/.X11-unix/X[0-9]* /tmp/.X[0-9]*-lock 2>/dev/null || true
+
+case "$shell" in
+  desktop) set -- startplasma-wayland ;;
+  mobile) set -- startplasmamobile ;;
+  *) echo "session-start: unknown shell '$shell' (desktop|mobile)" >&2; exit 2 ;;
+esac
+exec dbus-run-session -- /usr/bin/burrow-agent -- "$@"

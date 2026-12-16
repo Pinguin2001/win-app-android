@@ -18,6 +18,8 @@ pub struct Devhost {
     pub quit: bool,
     /// The pointer's look as of the last `cursor` command.
     pub cursor: Cursor,
+    /// The guest agent's control socket (`--agent PATH`, SPEC §6.9).
+    pub agent: Option<burrow_proto::host::AgentLink>,
 }
 
 impl Devhost {
@@ -27,6 +29,7 @@ impl Devhost {
             presenter: HeadlessPresenter::default(),
             quit: false,
             cursor: Cursor::Named("default"),
+            agent: None,
         })
     }
 
@@ -58,7 +61,9 @@ impl Devhost {
     /// Commands (positions in physical pixels):
     /// `screenshot PATH`, `motion X Y`, `button CODE 0|1`, `axis DX DY`, `key EVDEV 0|1`,
     /// `touch-down ID X Y`, `touch-motion ID X Y`, `touch-up ID`, `touch-frame`,
-    /// `resize W H [SCALE]`, `layout XKB-LAYOUT [VARIANT]`, `cursor`, `layers`, `stats`, `quit`.
+    /// `resize W H [SCALE]`, `layout XKB-LAYOUT [VARIANT]`, `cursor`, `layers`, `stats`, `quit`,
+    /// `agent` (the guest session's state: `connected=… ready_ms=… exited=…`),
+    /// `agent-stop` (asks the session to log out).
     pub fn command(&mut self, line: &str) -> String {
         match self.try_command(line) {
             Ok(reply) => reply,
@@ -94,6 +99,25 @@ impl Devhost {
             "resize" => {
                 let scale = if words.len() > 3 { num(3)? } else { 1.0 };
                 c.set_output((num(1)? as i32, num(2)? as i32), scale, 60_000);
+            }
+            "agent" => {
+                let s = self.agent.as_ref().ok_or("no --agent socket")?.state();
+                let opt = |v: Option<String>| v.unwrap_or_else(|| "-".into());
+                return Ok(format!(
+                    "ok connected={} version={} refused={} ready_ms={} exited={}",
+                    s.connected,
+                    opt(s.agent_version),
+                    s.refused,
+                    opt(s.ready_ms.map(|v| v.to_string())),
+                    opt(s.exited.map(|v| v.to_string())),
+                ));
+            }
+            "agent-stop" => {
+                self.agent
+                    .as_ref()
+                    .ok_or("no --agent socket")?
+                    .request(burrow_proto::Msg::RequestStop)
+                    .map_err(|e| e.to_string())?;
             }
             "layers" => {
                 self.vsync();

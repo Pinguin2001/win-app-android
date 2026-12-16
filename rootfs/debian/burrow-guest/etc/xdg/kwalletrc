@@ -1,0 +1,4 @@
+# PAM auto-unlock is impossible in the guest.
+[Wallet]
+Enabled=false
+First Use=false

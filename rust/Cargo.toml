@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["burrow-runtime", "burrow-android", "burrow-bench", "burrow-compositor", "burrow-devhost", "burrow-testclients"]
+members = ["burrow-runtime", "burrow-android", "burrow-bench", "burrow-compositor", "burrow-devhost", "burrow-testclients", "burrow-proto", "burrow-agent"]
 
 [workspace.package]
 edition = "2024"

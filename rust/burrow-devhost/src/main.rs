@@ -1,4 +1,5 @@
-//! `burrow-devhost --socket PATH [--size WxH] [--scale F] [--refresh HZ] [--control PATH]`
+//! `burrow-devhost --socket PATH [--size WxH] [--scale F] [--refresh HZ] [--control PATH]
+//! [--agent PATH]`
 //!
 //! Runs the Burrow compositor headless on desktop Linux. Clients connect with
 //! `WAYLAND_DISPLAY=PATH`; tests drive it through the control socket (one command per
@@ -18,6 +19,7 @@ use calloop::{EventLoop, Interest, Mode, PostAction};
 struct Args {
     socket: PathBuf,
     control: Option<PathBuf>,
+    agent: Option<PathBuf>,
     size: (i32, i32),
     scale: f64,
     refresh_hz: u32,
@@ -25,7 +27,7 @@ struct Args {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: burrow-devhost --socket PATH [--size WxH] [--scale F] [--refresh HZ] [--control PATH]"
+        "usage: burrow-devhost --socket PATH [--size WxH] [--scale F] [--refresh HZ] [--control PATH] [--agent PATH]"
     );
     std::process::exit(2)
 }
@@ -34,6 +36,7 @@ fn parse_args() -> Args {
     let mut args = Args {
         socket: PathBuf::new(),
         control: None,
+        agent: None,
         size: (1280, 800),
         scale: 1.0,
         refresh_hz: 60,
@@ -44,6 +47,7 @@ fn parse_args() -> Args {
         match a.as_str() {
             "--socket" => args.socket = val().into(),
             "--control" => args.control = Some(val().into()),
+            "--agent" => args.agent = Some(val().into()),
             "--size" => {
                 let v = val();
                 let (w, h) = v.split_once('x').unwrap_or_else(|| usage());
@@ -80,6 +84,13 @@ fn main() -> std::io::Result<()> {
     config.scale = args.scale;
     config.refresh_mhz = (args.refresh_hz * 1000) as i32;
     let mut devhost = Devhost::new(&config)?;
+    if let Some(path) = &args.agent {
+        devhost.agent = Some(burrow_proto::host::AgentLink::listen(
+            path,
+            env!("CARGO_PKG_VERSION"),
+            |msg, _| eprintln!("burrow-devhost: agent: {msg:?}"),
+        )?);
+    }
 
     let mut event_loop: EventLoop<Devhost> = EventLoop::try_new().map_err(std::io::Error::other)?;
     let handle = event_loop.handle();

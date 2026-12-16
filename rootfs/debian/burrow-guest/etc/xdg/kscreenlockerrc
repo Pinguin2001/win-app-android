@@ -1,0 +1,4 @@
+# No screen locker: PAM cannot unlock under proot, and Android locks the device.
+[Daemon]
+Autolock=false
+LockOnResume=false

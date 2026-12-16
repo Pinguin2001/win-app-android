@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 burrow-compositor = { path = "../burrow-compositor" }
+burrow-proto = { path = "../burrow-proto" }
 # Same version Smithay uses; the event loop of the desktop host.
 calloop = "=0.14.5"
 
