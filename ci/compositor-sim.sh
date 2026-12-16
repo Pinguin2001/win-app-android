@@ -78,7 +78,7 @@ fail=0
 verdict() { if [ "$1" = ok ] && ! grep -q "KILLED BY SIGSYS" "$b/$2.log"; then echo "PASS  $2 $3"; else echo "FAIL  $2 $3 (log: $b/$2.log)"; fail=1; fi; }
 
 # 1. weston-simple-shm
-guest 6 weston-simple-shm /usr/bin/weston-simple-shm
+guest 6 weston-simple-shm weston-simple-shm
 r=fail; f0=0
 if wait_for 20 "first frames" at_least frames 30; then
   f0="$(stat frames)"; sleep 1; f1="$(stat frames)"
@@ -91,7 +91,7 @@ f_before="$(stat layer_updates)"
 
 # 2. foot with typed input
 rm -f "$files/tmp/typed"
-guest 25 foot /usr/bin/foot -o font=monospace:size=12 sh -c 'read x; printf %s "$x" > /tmp/typed; sleep 2'
+guest 25 foot foot -o font=monospace:size=12 sh -c 'read x; printf %s "$x" > /tmp/typed; sleep 2'
 r=fail
 if wait_for 20 "foot mapped" at_least toplevels 1 && wait_for 10 "foot drew" at_least layer_updates $((f_before + 1)); then
   sleep 1

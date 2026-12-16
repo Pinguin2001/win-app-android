@@ -136,6 +136,14 @@ class BurrowRuntime private constructor(private val app: Context) {
      * against the host compositor. Runs until it exits or [stop] is called.
      */
     fun runWaylandClient(command: List<String>) = launchJob("wayland ${command.first()}") {
+        val rootfs = paths.currentRootfs() ?: error("no image installed")
+        val program = command.first()
+        val found = if (program.startsWith("/")) File(rootfs, program).exists()
+            else listOf("usr/bin", "bin", "usr/local/bin").any { File(rootfs, "$it/$program").exists() }
+        if (!found) {
+            logs.append(LogSource.RUNTIME, "$program is not in the installed image ${_image.value}: reinstall the test image (Home)")
+            return@launchJob false to "$program not in the image; reinstall the test image"
+        }
         val strategy = selectStrategy()
         val env = mapOf("WAYLAND_DISPLAY" to "/run/$WAYLAND_SOCKET", "XDG_RUNTIME_DIR" to "/run")
         val r = proot.exec(command, strategy, env = env, timeoutMillis = 24 * 3600_000L)
