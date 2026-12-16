@@ -20,6 +20,7 @@ use smithay::wayland::presentation::{
     PresentationFeedbackCachedState, PresentationFeedbackCallback, Refresh,
 };
 use smithay::wayland::shell::xdg::SurfaceCachedState;
+use smithay::wayland::single_pixel_buffer::get_single_pixel_buffer;
 
 use crate::Stats;
 use crate::shm;
@@ -40,6 +41,9 @@ pub struct Layer {
     pub buffer_size: Size<i32, BufferCoords>,
     /// The buffer has no alpha, or its opaque region covers the whole surface.
     pub opaque: bool,
+    /// A `wp_single_pixel_buffer_v1`: the layer is this colour (premultiplied RGBA, 0..1)
+    /// over `dst`, with no pixels to copy. KWin's nested output background is one.
+    pub solid: Option<[f32; 4]>,
 }
 
 /// The pixels of a `wl_shm` buffer, valid for the duration of [`Presenter::layer`].
@@ -193,20 +197,23 @@ pub(crate) fn render<P: Presenter + ?Sized>(
                 {
                     dst.size = (buffer_size.w, buffer_size.h).into();
                 }
-                let opaque = data.opaque_regions().is_some_and(|r| {
-                    r.iter()
-                        .any(|r| r.loc == Point::default() && r.size == view.dst)
-                });
+                let solid = get_single_pixel_buffer(buffer).ok().map(|b| b.rgba32f());
+                let opaque = solid.is_some_and(|c| c[3] >= 1.0)
+                    || data.opaque_regions().is_some_and(|r| {
+                        r.iter()
+                            .any(|r| r.loc == Point::default() && r.size == view.dst)
+                    });
                 let layer = Layer {
                     id: sl.id,
                     dst,
                     src,
                     buffer_size,
                     opaque,
+                    solid,
                 };
                 let damage: Vec<Rectangle<i32, BufferCoords>> =
                     data.damage_since(sl.seen).iter().copied().collect();
-                let taken = if damage.is_empty() {
+                let taken = if damage.is_empty() || solid.is_some() {
                     presenter.layer(&layer, None);
                     true
                 } else {

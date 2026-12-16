@@ -2,9 +2,12 @@
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, TouchSlot};
 use smithay::input::keyboard::FilterResult;
-use smithay::input::pointer::{AxisFrame, ButtonEvent, CursorImageStatus, MotionEvent};
+use smithay::input::pointer::{
+    AxisFrame, ButtonEvent, CursorImageStatus, MotionEvent, RelativeMotionEvent,
+};
 use smithay::input::touch::{DownEvent, MotionEvent as TouchMotionEvent, UpEvent};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};
 
 use crate::Compositor;
 use crate::scene::{root_of, surface_under};
@@ -27,8 +30,34 @@ impl Compositor {
         let Some(pointer) = self.state.seat.get_pointer() else {
             return;
         };
-        let location = self.to_logical(x, y);
+        let mut location = self.to_logical(x, y);
+        let previous = pointer.current_location();
+        let delta = location - previous;
+        // A client that locked the pointer (zwp_locked_pointer_v1) gets only relative motion.
+        let locked = pointer.current_focus().is_some_and(|surface| {
+            with_pointer_constraint(&surface, &pointer, |c| {
+                c.is_some_and(|c| c.is_active() && matches!(&*c, PointerConstraint::Locked(_)))
+            })
+        });
+        if locked {
+            location = previous;
+        }
         let focus = surface_under(&self.state, location);
+        if let Some((surface, _)) = &focus {
+            // A constraint made while the pointer was elsewhere takes effect on entering.
+            with_pointer_constraint(surface, &pointer, |c| {
+                if let Some(c) = c
+                    && !c.is_active()
+                {
+                    c.activate();
+                }
+            });
+        }
+        let relative = RelativeMotionEvent {
+            delta,
+            delta_unaccel: delta,
+            utime: time as u64 * 1000,
+        };
         let event = MotionEvent {
             location,
             serial: SERIAL_COUNTER.next_serial(),
@@ -39,7 +68,10 @@ impl Compositor {
             self.state.cursor = CursorImageStatus::default_named();
             self.state.cursor_dirty = true;
         }
-        pointer.motion(&mut self.state, focus, &event);
+        pointer.motion(&mut self.state, focus.clone(), &event);
+        if delta != (0.0, 0.0).into() {
+            pointer.relative_motion(&mut self.state, focus, &relative);
+        }
         pointer.frame(&mut self.state);
         let _ = self.flush();
     }

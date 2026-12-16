@@ -111,6 +111,19 @@ impl Presenter for HeadlessPresenter {
 
     fn layer(&mut self, layer: &Layer, content: Option<ShmContent<'_>>) -> bool {
         self.frame.push(*layer);
+        if let Some(rgba) = layer.solid {
+            // A single-pixel buffer: a 1×1 layer the composite stretches over `dst`.
+            let px = rgba.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+            self.layers.insert(
+                layer.id,
+                LayerBuf {
+                    width: 1,
+                    height: 1,
+                    rgba: px.to_vec(),
+                },
+            );
+            return true;
+        }
         let Some(c) = content else { return true };
         let (w, h) = (c.width as usize, c.height as usize);
         let buf = self.layers.entry(layer.id).or_insert(LayerBuf {

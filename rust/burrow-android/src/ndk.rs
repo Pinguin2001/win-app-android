@@ -116,6 +116,7 @@ pub const ASURFACE_TRANSACTION_VISIBILITY_HIDE: i8 = 0;
 pub const ASURFACE_TRANSACTION_TRANSPARENCY_TRANSLUCENT: i8 = 1;
 pub const ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE: i8 = 2;
 
+pub const ADATASPACE_SRGB: c_int = 142671872;
 pub const ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT: i8 = 0;
 pub const ANATIVEWINDOW_CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS: i8 = 0;
 
@@ -210,6 +211,15 @@ unsafe extern "C" {
         count: u32,
     );
     pub fn ASurfaceTransaction_setFrameTimeline(t: *mut ASurfaceTransaction, vsync_id: i64);
+    pub fn ASurfaceTransaction_setColor(
+        t: *mut ASurfaceTransaction,
+        sc: *mut ASurfaceControl,
+        r: f32,
+        g: f32,
+        b: f32,
+        alpha: f32,
+        dataspace: c_int,
+    );
     pub fn ASurfaceTransaction_setFrameRateWithChangeStrategy(
         t: *mut ASurfaceTransaction,
         sc: *mut ASurfaceControl,
@@ -767,6 +777,12 @@ impl Transaction {
                 rects.len() as u32,
             )
         }
+    }
+    /// A buffer-less layer filled with this (straight, not premultiplied) sRGB colour over its
+    /// crop: the composer draws it, nothing is copied.
+    pub fn color(&self, sc: &SurfaceControl, rgba: [f32; 4]) {
+        let [r, g, b, a] = rgba;
+        unsafe { ASurfaceTransaction_setColor(self.t(), sc.as_ptr(), r, g, b, a, ADATASPACE_SRGB) }
     }
     pub fn frame_timeline(&self, vsync_id: i64) {
         unsafe { ASurfaceTransaction_setFrameTimeline(self.t(), vsync_id) }

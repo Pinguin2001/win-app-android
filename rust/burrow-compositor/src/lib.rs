@@ -35,10 +35,13 @@ use smithay::utils::{Clock, Monotonic, Transform};
 use smithay::wayland::compositor::CompositorState;
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::output::OutputManagerState;
+use smithay::wayland::pointer_constraints::PointerConstraintsState;
 use smithay::wayland::presentation::{PresentationFeedbackCallback, PresentationState};
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::shell::xdg::XdgShellState;
 use smithay::wayland::shm::ShmState;
+use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::viewporter::ViewporterState;
 
 pub use cursor::{Cursor, CursorImage, MAX_CURSOR_SIZE};
@@ -143,6 +146,9 @@ impl Compositor {
         let viewporter_state = ViewporterState::new::<State>(&dh);
         let fractional_scale_state = FractionalScaleManagerState::new::<State>(&dh);
         let presentation_state = PresentationState::new::<State>(&dh, CLOCK_MONOTONIC);
+        let single_pixel_state = SinglePixelBufferState::new::<State>(&dh);
+        let pointer_constraints_state = PointerConstraintsState::new::<State>(&dh);
+        let relative_pointer_state = RelativePointerManagerState::new::<State>(&dh);
 
         let output = Output::new(
             "burrow-0".into(),
@@ -178,6 +184,9 @@ impl Compositor {
             viewporter_state,
             fractional_scale_state,
             presentation_state,
+            single_pixel_state,
+            pointer_constraints_state,
+            relative_pointer_state,
             seat,
             output,
             toplevels: Vec::new(),

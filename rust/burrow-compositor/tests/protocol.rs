@@ -26,6 +26,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 // ---------------------------------------------------------------- server side
@@ -189,6 +190,7 @@ delegate_noop!(App: ignore wl_shm::WlShm);
 delegate_noop!(App: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(App: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 delegate_noop!(App: ignore wp_presentation::WpPresentation);
+delegate_noop!(App: ignore wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1);
 
 impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for App {
     fn event(
@@ -502,6 +504,10 @@ fn advertises_appendix_a_globals() {
         ("wp_viewporter", 1),
         ("wp_fractional_scale_manager_v1", 1),
         ("wp_presentation", 1),
+        // Required by KWin's nested backend (M3).
+        ("wp_single_pixel_buffer_manager_v1", 1),
+        ("zwp_pointer_constraints_v1", 1),
+        ("zwp_relative_pointer_manager_v1", 1),
     ];
     for (name, min) in expected {
         let v = globals.get(name).copied();
@@ -885,4 +891,44 @@ fn presentation_feedback_waits_for_the_present_time() {
         c.frame_done(None)
     });
     assert!(frame.is_none());
+}
+
+/// KWin's nested output (6.7+): the toplevel is a 1×1 single-pixel black buffer stretched by a
+/// viewport to the output, with the rendered layers as subsurfaces above it.
+#[test]
+fn single_pixel_buffer_is_a_solid_layer_under_the_subsurface() {
+    let server = Server::start((1280, 800), 1.0);
+    let mut client = Client::connect(&server);
+    let (surface, _xdg) = toplevel(&mut client);
+    let spb: wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1 = client.bind(1);
+    let viewporter: wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter =
+        client.bind(1);
+    let black = spb.create_u32_rgba_buffer(0, 0, 0, u32::MAX, &client.qh, ());
+    let viewport = viewporter.get_viewport(&surface, &client.qh, ());
+    viewport.set_destination(1280, 800);
+
+    let compositor: wl_compositor::WlCompositor = client.bind(6);
+    let subcompositor: wl_subcompositor::WlSubcompositor = client.bind(1);
+    let child = compositor.create_surface(&client.qh, ());
+    let _sub = subcompositor.get_subsurface(&child, &surface, &client.qh, ());
+    let content = shm_buffer(&client, 1280, 800, [9, 9, 9, 0]);
+    child.attach(Some(&content), 0, 0);
+    child.damage_buffer(0, 0, 1280, 800);
+    child.commit();
+    surface.attach(Some(&black), 0, 0);
+    surface.commit();
+    client.roundtrip();
+
+    let seen = server.vsync();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    let bg = &seen[0];
+    assert_eq!(bg.layer.solid, Some([0.0, 0.0, 0.0, 1.0]));
+    assert!(bg.layer.opaque);
+    assert!(bg.damage.is_none(), "a solid layer has no pixels to copy");
+    assert_eq!(
+        bg.layer.dst,
+        Rectangle::new((0, 0).into(), (1280, 800).into())
+    );
+    assert_eq!(seen[1].layer.solid, None);
+    assert_eq!(seen[1].first_pixel, Some([9, 9, 9, 0]));
 }

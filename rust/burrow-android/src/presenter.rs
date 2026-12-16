@@ -111,6 +111,8 @@ struct AndroidLayer {
     sent: Option<(Layer, i32)>,
     /// Content cadence, for the layer's frame-rate vote.
     cadence: Cadence,
+    /// The surface control is a buffer-less colour layer (a single-pixel buffer).
+    solid: bool,
 }
 
 /// The host-drawn cursor (SPEC §6.8): shown only while touch drives the pointer (touchpad
@@ -384,7 +386,20 @@ impl Presenter for AndroidPresenter {
             chain: Swapchain::default(),
             sent: None,
             cadence: Cadence::default(),
+            solid: layer.solid.is_some(),
         });
+        if l.solid != layer.solid.is_some() {
+            // Buffer ↔ colour: a fresh surface control, so no stale buffer or colour shows.
+            if self.txn.is_none() {
+                self.txn = Transaction::new();
+            }
+            if let (Some(sc), Some(t)) = (l.sc.take(), &self.txn) {
+                t.remove(&sc);
+            }
+            l.sent = None;
+            l.chain.reset_display();
+            l.solid = layer.solid.is_some();
+        }
         let fresh = l.sc.is_none();
         if fresh {
             l.sc = root.child(&format!("burrow-layer-{}", layer.id));
@@ -406,6 +421,34 @@ impl Presenter for AndroidPresenter {
                 t.buffer(sc, front);
             }
             self.ops += 1;
+        }
+
+        if let Some(rgba) = layer.solid {
+            if l.sent != Some((*layer, z)) {
+                // The single-pixel value is premultiplied; setColor takes straight alpha.
+                let a = rgba[3];
+                let straight = |v: f32| if a > 0.0 { (v / a).min(1.0) } else { 0.0 };
+                t.color(
+                    sc,
+                    [straight(rgba[0]), straight(rgba[1]), straight(rgba[2]), a],
+                );
+                t.position(sc, layer.dst.loc.x, layer.dst.loc.y);
+                // A colour layer's bounds are its crop, in layer pixels (no buffer to scale).
+                t.crop(
+                    sc,
+                    ARect {
+                        left: 0,
+                        top: 0,
+                        right: layer.dst.size.w,
+                        bottom: layer.dst.size.h,
+                    },
+                );
+                t.scale(sc, 1.0, 1.0);
+                t.z_order(sc, z);
+                l.sent = Some((*layer, z));
+                self.ops += 1;
+            }
+            return true;
         }
 
         let mut taken = true;

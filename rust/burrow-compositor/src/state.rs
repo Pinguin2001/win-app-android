@@ -7,9 +7,12 @@ use smithay::delegate_compositor;
 use smithay::delegate_data_device;
 use smithay::delegate_fractional_scale;
 use smithay::delegate_output;
+use smithay::delegate_pointer_constraints;
 use smithay::delegate_presentation;
+use smithay::delegate_relative_pointer;
 use smithay::delegate_seat;
 use smithay::delegate_shm;
+use smithay::delegate_single_pixel_buffer;
 use smithay::delegate_viewporter;
 use smithay::delegate_xdg_shell;
 use smithay::input::pointer::CursorImageStatus;
@@ -30,7 +33,11 @@ use smithay::wayland::fractional_scale::{
     FractionalScaleHandler, FractionalScaleManagerState, with_fractional_scale,
 };
 use smithay::wayland::output::{OutputHandler, OutputManagerState};
+use smithay::wayland::pointer_constraints::{
+    PointerConstraintsHandler, PointerConstraintsState, with_pointer_constraint,
+};
 use smithay::wayland::presentation::{PresentationFeedbackCallback, PresentationState};
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
     ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
@@ -39,6 +46,7 @@ use smithay::wayland::shell::xdg::{
     PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
+use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::viewporter::ViewporterState;
 
 /// Everything the protocol handlers mutate. Owned by [`crate::Compositor`].
@@ -56,6 +64,16 @@ pub struct State {
     pub(crate) fractional_scale_state: FractionalScaleManagerState,
     #[allow(dead_code)]
     pub(crate) presentation_state: PresentationState,
+    /// `wp_single_pixel_buffer_manager_v1`: KWin's nested output is a 1×1 black buffer
+    /// stretched by a viewport, with its layers as subsurfaces (KWin ≥ 6.7 requires it).
+    #[allow(dead_code)]
+    pub(crate) single_pixel_state: SinglePixelBufferState,
+    /// `zwp_pointer_constraints_v1` + `zwp_relative_pointer_manager_v1` (required by KWin's
+    /// nested backend; pointer capture proper is M4).
+    #[allow(dead_code)]
+    pub(crate) pointer_constraints_state: PointerConstraintsState,
+    #[allow(dead_code)]
+    pub(crate) relative_pointer_state: RelativePointerManagerState,
     pub(crate) seat: Seat<State>,
     pub(crate) output: Output,
     /// Toplevels in stacking order (first = bottom). The primary client (KWin) has one.
@@ -309,3 +327,32 @@ delegate_output!(State);
 delegate_viewporter!(State);
 delegate_fractional_scale!(State);
 delegate_presentation!(State);
+delegate_single_pixel_buffer!(State);
+delegate_pointer_constraints!(State);
+delegate_relative_pointer!(State);
+
+impl PointerConstraintsHandler for State {
+    /// A lock or confinement takes effect at once if the pointer is on that surface (the
+    /// usual case: a client asks while it has the pointer); otherwise on the next motion.
+    fn new_constraint(
+        &mut self,
+        surface: &WlSurface,
+        pointer: &smithay::input::pointer::PointerHandle<Self>,
+    ) {
+        if pointer.current_focus().as_ref() == Some(surface) {
+            with_pointer_constraint(surface, pointer, |c| {
+                if let Some(c) = c {
+                    c.activate();
+                }
+            });
+        }
+    }
+
+    fn cursor_position_hint(
+        &mut self,
+        _surface: &WlSurface,
+        _pointer: &smithay::input::pointer::PointerHandle<Self>,
+        _location: smithay::utils::Point<f64, smithay::utils::Logical>,
+    ) {
+    }
+}
