@@ -1,0 +1,14 @@
+$ ci/devhost-plasma-test.sh build/m3-amd64/rootfs-20261215-full-amd64.tar.zst
+(x86_64, 4 vCPU, docker; image: snapshot 20261215T000000Z, profile full, amd64; burrow-guest 0.1.0 layered on top)
+PASS  SessionReady after 1014 ms (agent 0.1.0; 1 s wall)
+PASS  panel drawn (edge across 1.000 of the width at y=1072; 4 s wall)
+PASS  launcher opened (0.996 of its region changed; build/plasma-test/launcher.png)
+PASS  logout: SessionExited 0
+devhost-plasma-test: PASS
+
+Versions in the image: kwin-wayland 4:6.7.4-2+b1, plasma-workspace 4:6.7.4-3, xwayland 2:24.1.15-1,
+mesa 26.2.8-2 (llvmpipe), Qt 6.11.2. KWin runs stock (KWIN_COMPOSE=Q, nested Wayland backend).
+Screenshots (half size): devhost-desktop.jpg (panel, before the click), devhost-launcher.jpg (Kickoff open).
+Control: on the same desktop.png, the strongest row edge in the wallpaper area (y 300..900) covers
+0.058 of the columns; the panel border 1.000. A wallpaper-only screenshot (from the earlier lenient
+check, which falsely passed) scores 0.000 in the bottom 120 rows.

@@ -44,10 +44,10 @@ echo "screenshot /tmp/shot.png" | socat - UNIX-CONNECT:/tmp/burrow-ctl   # also:
 ci/compositor-sim.sh
 # libxkbcommon for Android (static; run by native/build-app-natives.sh; needs meson, ninja, bison)
 native/build-xkbcommon-android.sh
-# Devhost integration test (Plasma; M3)
-ci/devhost-plasma-test.sh
-# Rootfs
-rootfs/build.sh --arch arm64 [--profile base|full] --out out/rootfs [--sign KEY]   # docker + host qemu-user binfmt (F flag); mmdebstrap runs in rootfs/Dockerfile.builder; behind a TLS-intercepting proxy set BURROW_BUILD_CA=<pem>
+# Devhost integration test (Plasma; M3, SPEC §10.2 steps 1–4; docker; first run builds the full amd64 image, ~7 min)
+ci/devhost-plasma-test.sh [IMAGE_TARBALL]
+# Rootfs (burrow-guest .deb: rootfs/debian/build-guest-deb.sh --arch arm64|amd64 --out DIR)
+rootfs/build.sh --arch arm64 [--profile base|full] [--deb FILE.deb]... --out out/rootfs [--sign KEY]   # docker + host qemu-user binfmt (F flag); mmdebstrap runs in rootfs/Dockerfile.builder; behind a TLS-intercepting proxy set BURROW_BUILD_CA=<pem>
 ci/check-apk-size.sh <apk> [MAX_MB]              # APK size budget (default 30 MB)
 # M0 spikes (desktop; docker must be running)
 python3 ci/gen-sigsys-policy.py check            # bionic seccomp lists vs ci/sigsys-policy.tsv

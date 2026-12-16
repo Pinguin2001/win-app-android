@@ -5,7 +5,9 @@
 # Packages are installed and configured under qemu-user (binfmt) for arm64.
 #
 # Usage: rootfs/build.sh [--arch arm64|amd64] [--profile base|full] [--snapshot TS]
-#                        [--version V] [--out DIR] [--sign SECRET_KEY_FILE]
+#                        [--version V] [--out DIR] [--sign SECRET_KEY_FILE] [--deb FILE.deb]...
+#   --deb: extra local packages installed last (burrow-guest, from rootfs/debian/build-guest-deb.sh);
+#          must lie inside the repository (the builder container mounts it).
 # Output (DIR, default out/rootfs):
 #   rootfs-<V>-<arch>.tar.zst   the proot rootfs
 #   manifest.json               version, snapshot, sizes, SHA-256 (rootfs/manifest.py)
@@ -16,6 +18,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 arch=arm64 profile=base snapshot="$(cat "$root/rootfs/SNAPSHOT")" out="$root/out/rootfs" sign="" version=""
+debs=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch) arch="$2"; shift 2 ;;
@@ -24,6 +27,7 @@ while [ $# -gt 0 ]; do
     --version) version="$2"; shift 2 ;;
     --out) out="$2"; shift 2 ;;
     --sign) sign="$2"; shift 2 ;;
+    --deb) debs+=("$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"); shift 2 ;;
     *) sed -n '2,15p' "$0" >&2; exit 2 ;;
   esac
 done
@@ -39,6 +43,11 @@ export SOURCE_DATE_EPOCH="$(date -u -d "$(echo "$snapshot" | sed -E 's/(....)(..
 mkdir -p "$out" "$root/build"
 work="$(mktemp -d -p "$root/build" rootfs-work.XXXXXX)"; trap 'rm -rf "$work"' EXIT
 rfs="$work/rootfs"
+deb_hooks=()
+for d in "${debs[@]}"; do
+  deb_hooks+=(--customize-hook="copy-in $d /tmp" \
+    --customize-hook="chroot \"\$1\" dpkg -i /tmp/$(basename "$d") && rm -f \"\$1/tmp/$(basename "$d")\"")
+done
 
 "$root/rootfs/mmdebstrap.sh" --quiet --variant=minbase --architectures="$arch" --include="$pkgs" \
   --keyring="$("$root/rootfs/keyring.sh")" \
@@ -53,6 +62,7 @@ rfs="$work/rootfs"
       printf \"127.0.0.1 localhost burrow\n::1 localhost ip6-localhost\n\" > /etc/hosts
     "' \
   --customize-hook="echo 'deb $mirror testing main' > \"\$1/etc/apt/sources.list\"; rm -f \"\$1/etc/apt/sources.list.d/\"*" \
+  "${deb_hooks[@]}" \
   --customize-hook='rm -rf "$1"/var/lib/apt/lists/* "$1"/var/cache/apt/*.bin "$1"/var/log/*.log "$1"/etc/machine-id; : > "$1/etc/machine-id"' \
   testing "$rfs" "$mirror"
 "$root/rootfs/mmdebstrap.sh" --chown-to-caller "$rfs"

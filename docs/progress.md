@@ -107,7 +107,27 @@ Cadence chosen by the owner: an early APK as soon as `weston-simple-shm` shows o
 - [ ] ⧗ Rotation and freeform resize relayout `foot` (devhost: done in `clients.rs`; **Tab S9: done** (rotation run 4, freeform resize in split/pop-up view confirmed by the owner 2026-12-16); Pixel 9: pending).
 - [ ] ⧗ `weston-subsurfaces` renders correctly, and each subsurface is its own `ASurfaceControl` (devhost: 3 layers; **Tab S9: done, run 7**: `burrow` → `burrow-layer-17/18/19`, smooth at 120 fps; Pixel 9: pending). weston-subsurfaces needs Mesa, which the test image does not carry, so the device check uses **`burrow-subsurfaces`** (`rust/burrow-testclients`): a fullscreen shm toplevel with an animated desync subsurface and a translucent overlay, all at physical resolution through fractional scale + viewporter, like KWin's overlay layers. Tests: `burrow-testclients/tests/subsurfaces.rs` (3 layers at 1.5×: 1500×900 background, 720×450 animation at 60,60, translucent overlay; only the animation is damaged) and `ci/compositor-sim.sh` step 4 under proot + Android filter: **PASS** (3 layers, 62 updates/s at the devhost 60 Hz vsync).
 
-## M3–M11
+## M3: Plasma on proot (in progress, started 2026-12-16)
+Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with the ADR-0005 patch; full arm64 images built on **GitHub Actions arm64** runners; dev images reach the phone by **debug sideload** ("Install image from file" in debug builds only, SHA-256 checked); default apps (O4): **Konsole, Dolphin, Kate, System Settings** only.
+
+**Scope (SPEC §11 M3)**
+- [x] Host globals KWin's nested backend requires: `wp_single_pixel_buffer_manager_v1` (a single-pixel buffer is a solid colour layer, `ASurfaceTransaction_setColor` on Android), `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` (fb8b76f; `single_pixel_buffer_is_a_solid_layer_under_the_subsurface`).
+- [x] `burrow-proto` (§6.9: postcard, u32-LE length frames, append-only enums; golden bytes test) and `burrow-agent` (Hello, Ping/Pong, `SessionReady` when `org.kde.plasmashell` is on the bus, `RequestStop` → logout, `SessionExited`; `tests/lifecycle.rs`); devhost `--agent`, control commands `agent`, `agent-stop` (e2c6fe0).
+- [x] `burrow-guest` `.deb` (`rootfs/debian/build-guest-deb.sh`: agent, `session-start`, `/etc/xdg` defaults: low-latency KWin, no blur, no screen lock, no Baloo, no KWallet). `session-start` creates the sticky `/tmp/.X11-unix` and `/tmp/.ICE-unix` (without them Xwayland's sockets fail and the session stalls before plasmashell). `rootfs/build.sh --deb FILE` installs local packages into the image.
+- [x] `ci/devhost-plasma-test.sh` + `.github/workflows/integration.yml` (§10.2 steps 1–4, x86_64; the image is cached by its inputs, burrow-guest of the checkout is layered on top).
+- [ ] Full arm64 image on Actions (`ubuntu-24.04-arm`), debug "Install image from file".
+- [ ] Shell selection Desktop/Mobile, fake `/proc`, DNS, process-count trims, phantom-process card, Samsung onboarding, cold-start phase split.
+- [ ] Plasma 6.8 + patched KWin `.debs` (overlays).
+
+**Acceptance (SPEC §11)**
+- [ ] §10.2 steps 1–4 pass in CI. **Local: PASS** ([log](spikes/evidence/m3/devhost-plasma-test.txt), [panel](spikes/evidence/m3/devhost-desktop.jpg), [Kickoff open](spikes/evidence/m3/devhost-launcher.jpg)): SessionReady 1.0 s after start, panel border detected, a click on the launcher opens Kickoff, logout gives `SessionExited 0`. The CI run is pending.
+- [ ] ⧗ On both devices, the panel appears (cold-start time with the `burrow-bench` phase split).
+- [ ] ⧗ Konsole, Dolphin, System Settings and an Xwayland app work.
+- [ ] ⧗ A scrolling Konsole goes onto an overlay layer; KWin steady CPU with overlays on and off.
+- [ ] ⧗ `apt install` of a new package works.
+- [ ] ⧗ Stop, restart and app-kill recovery work.
+
+## M4–M11
 See SPEC §11. Add each milestone's acceptance criteria here as checklist items when the milestone starts.
 
 ## Needs device check

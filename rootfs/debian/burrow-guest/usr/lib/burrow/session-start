@@ -30,6 +30,11 @@ export GLIBC_TUNABLES="${GLIBC_TUNABLES:-glibc.pthread.rseq=0}"
 rm -f "$HOME"/.local/state/*.lock "$HOME"/.cache/*.lock 2>/dev/null || true
 rm -f "$XDG_RUNTIME_DIR"/wayland-[0-9]* "$XDG_RUNTIME_DIR"/kwin-* 2>/dev/null || true
 rm -rf /tmp/.X11-unix/X[0-9]* /tmp/.X[0-9]*-lock 2>/dev/null || true
+# What systemd-tmpfiles makes on a normal system: KWin refuses to start Xwayland without a
+# sticky /tmp/.X11-unix, and the session stalls before plasmashell.
+for d in /tmp/.X11-unix /tmp/.ICE-unix; do
+  mkdir -p "$d" 2>/dev/null && chmod 1777 "$d" 2>/dev/null || true
+done
 
 case "$shell" in
   desktop) set -- startplasma-wayland ;;

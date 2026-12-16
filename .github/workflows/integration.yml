@@ -1,0 +1,52 @@
+# SPEC §10.2 steps 1–4 (M3 acceptance): Plasma nested on burrow-devhost, on x86_64.
+# The full amd64 image (pinned snapshot, ~560 MB) is cached by its inputs; burrow-guest from
+# this checkout is layered on top by the test, so agent and session-start changes need no rebuild.
+name: integration
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "rust/burrow-compositor/**"
+      - "rust/burrow-devhost/**"
+      - "rust/burrow-proto/**"
+      - "rust/burrow-agent/**"
+      - "rust/Cargo.lock"
+      - "rootfs/**"
+      - "ci/devhost-plasma-test.sh"
+      - ".github/workflows/integration.yml"
+permissions:
+  contents: read
+jobs:
+  plasma:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Build deps (libxkbcommon for devhost, zstd)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libxkbcommon-dev zstd
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: integration-rust-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}
+      - uses: actions/cache@v4
+        with:
+          path: build/plasma-test/rootfs-*-full-amd64.tar.zst
+          key: plasma-image-amd64-${{ hashFiles('rootfs/SNAPSHOT', 'rootfs/packages*.txt', 'rootfs/build.sh', 'rootfs/mmdebstrap.sh', 'rootfs/Dockerfile.builder', 'rootfs/keyring.sh') }}
+      - name: Plasma on devhost (SessionReady, panel, launcher, logout)
+        run: ci/devhost-plasma-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plasma-screenshots
+          path: |
+            build/plasma-test/*.png
+            build/plasma-test/*.log
+          retention-days: 14
