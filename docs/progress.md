@@ -32,7 +32,7 @@ Device runs for every ⧗ item: [docs/spikes/DEVICE-RUN.md](spikes/DEVICE-RUN.md
 
 **M0 acceptance (SPEC §11)**
 - [x] All spike reports exist (`docs/spikes/SPIKE-1…12`).
-- [ ] SPIKE-1 names the working exec strategy for each primary device: ⧗ pending device check. B works in simulation, so no NO-GO is possible.
+- [ ] SPIKE-1 names the working exec strategy for each primary device: **Tab S9: Strategy A** (M1 runs 1–3); Pixel 9 ⧗ pending device check. B is optional since [ADR-0006](adr/0006-strategy-b-optional.md).
 - [x] SPIKE-2, 5 and 6 are GO or have a documented workaround (SPIKE-6: KWin ≥ 6.7, or integer scale on 6.3).
 - [x] The SIGSYS handler passes `ci/sigsys-sim.sh` ([evidence](spikes/evidence/spike2/sigsys-sim-x86_64.txt)).
 - [x] AVF, G2 and T1 spikes MAY stay open: SPIKE-3/4/7/8/10/12 are open.
@@ -43,7 +43,8 @@ M0 is **done pending device check**: run [DEVICE-RUN.md](spikes/DEVICE-RUN.md) o
 - P1: Samsung Galaxy Tab S9 series (Snapdragon 8 Gen 2, Adreno 740): proot, tablet mode and DeX
 - P2: Google Pixel 9 series (Tensor G4, Mali-G715): AVF and proot
 
-## M1: App skeleton, image pipeline, proot "hello" (◐ started 2026-12-15)
+## M1: App skeleton, image pipeline, proot "hello" (⧗ done pending device check, 2026-12-16)
+M1 is **done pending device check**: the instrumented test on the Tab S9 (the in-app probes already pass there) and the Pixel 9 run ([steps](#m1-app-proot-hello-and-acceptance-probes-tab-s9-first-then-pixel-9)). M2 starts on that basis (CLAUDE.md rule 1).
 Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.desktop`, O3 Debian testing snapshot ([ADR-0003](adr/0003-base-image-kwin-6.7.md), accepted). Work order: the device path first (proot `uname`, `sigsys-probe`, `exec-probe` in the real app), then the image pipeline, CI and `burrow-bench`.
 
 **Scope (SPEC §11 M1)**
@@ -64,8 +65,8 @@ Decisions taken at the start: O1 GPL-3.0-or-later (`LICENSE`), O2 `dev.burrow.de
 
 **Acceptance (SPEC §11)**
 - [x] Unit tests and `ci/sigsys-sim.sh` pass. Local: Rust 15/15, Kotlin 25/25, lint clean, `ci/sigsys-sim.sh` PASS. CI on 431e7f3: `rust` [run 49657085927](https://github.com/Pinguin2001/win-app-android/actions/runs/49657085927) and `android` [run 49657085921](https://github.com/Pinguin2001/win-app-android/actions/runs/49657085921) both green.
-- [ ] Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (selected strategy; B optional per [ADR-0006](adr/0006-strategy-b-optional.md)) through proot; no process dies of SIGSYS. **Tab S9: the in-app probes pass with Strategy A ([run 2](spikes/evidence/m1/tab-s9-run2.txt)); the instrumented test run is still pending.** Pixel 9 pending (after the Tab S9 work, by the owner's choice).
-- [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 3.1 MB).
+- [ ] ⧗ Tab S9 and Pixel 9: the instrumented test runs `uname`, `sigsys-probe` and `exec-probe` (selected strategy; B optional per [ADR-0006](adr/0006-strategy-b-optional.md)) through proot; no process dies of SIGSYS. **Tab S9: the in-app probes pass with Strategy A ([run 2](spikes/evidence/m1/tab-s9-run2.txt)); the instrumented test run is still pending.** Pixel 9 pending (after the Tab S9 work, by the owner's choice).
+- [x] The ELF alignment check passes (`ci/check-elf-align.sh`: 4/4 at 0x4000); APK ≤ 30 MB (release 3.4 MB).
 
 ## M2–M11
 See SPEC §11. Add each milestone's acceptance criteria here as checklist items when the milestone starts.
