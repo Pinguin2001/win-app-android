@@ -32,10 +32,14 @@ devhost="$root/rust/target/release/burrow-devhost"
 # The image is extracted once per tarball and extractor (2+ GB); home, run and tmp are fresh
 # every run.
 files="$b/files"; cache="$b/cache"
-stamp="$(cat "$tarball" "$root/rust/burrow-runtime/src/extract.rs" | sha256sum | cut -c1-16)"
+stamp="$(cat "$tarball" "$root"/rust/burrow-runtime/src/{extract,image}.rs | sha256sum | cut -c1-16)"
 if [ "$(cat "$files/images/.stamp" 2>/dev/null)" != "$stamp" ]; then
   rm -rf "$files/images"; mkdir -p "$files"
   "$rt" install "$tarball" "$files/images" sim >/dev/null
+  # Android drops setuid/setgid on app data (Tab S9: /usr/bin/sudo 0555): so does the sim, and
+  # sudo has to work from the image's setid.list (patches/proot/0006, ADR-0011).
+  find "$files/images/current/rootfs/" -type f -perm /6000 -exec chmod ug-s {} +
+  [ -s "$files/images/current/setid.list" ] || { echo "FAIL  no setid.list beside the rootfs"; exit 1; }
   echo "$stamp" > "$files/images/.stamp"
 fi
 rootfs="$files/images/current/rootfs"
@@ -148,8 +152,8 @@ kill -0 $guest_pid 2>/dev/null && fail "proot still running 10 s after SessionEx
 grep -q "KILLED BY SIGSYS" "$b/session.log" && fail "a guest process died of SIGSYS"
 echo "      SIGSYS first occurrences: $(grep -c 'sigsys' "$b/session.log" || true) log lines"
 
-# sudo as the session user: the extractor keeps setuid bits, and proot's fake_id0 makes an exec
-# of a setuid file pretend root (files then look root-owned, as sudo checks).
+# sudo as the session user: proot's fake_id0 makes an exec of a file in the image's setid.list
+# pretend root (files then look root-owned, as sudo checks).
 sudo_out="$(python3 - "$b/session.cmd.json" 2>&1 <<'PY'
 import json, subprocess, sys
 c = json.load(open(sys.argv[1]))
@@ -165,5 +169,5 @@ ids="$(echo "$sudo_out" | grep -v 'sigsys\|unable to resolve host' | head -2 | t
 [ "$ids" = "0 1000 " ] || fail "sudo ids: $(echo "$sudo_out" | grep -v burrow-sigsys | tr '\n' ' ')"
 echo "$sudo_out" | grep -v 'burrow-sigsys\|sigsys-sim\|unable to resolve host\|^0$\|^1000$\|^sudo-ok$' | grep . \
   && fail "sudo printed warnings (above)"
-echo "PASS  sudo: root as fake root (setuid kept by the extractor), -u user works"
+echo "PASS  sudo: root as fake root (from setid.list, with the bits dropped as on Android), -u user works"
 echo "plasma-proot-sim: PASS"

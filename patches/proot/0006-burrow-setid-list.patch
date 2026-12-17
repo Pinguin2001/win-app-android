@@ -1,0 +1,95 @@
+From: burrow <burrow@localhost>
+Date: Thu, 17 Dec 2026 10:30:00 +0000
+Subject: [PATCH] burrow: setuid/setgid bits from a list, for filesystems that drop them
+
+fake_id0 makes an exec of a setuid file pretend root, from the file's
+mode. On Android the bit does not survive on an app's data (the Tab S9
+image showed /usr/bin/sudo as 0555), so sudo saw its own files owned by
+the session user and refused to run. Burrow's installer records the
+image's setuid/setgid files in a list ("<octal mode> <guest path>" per
+line); PROOT_BURROW_SETID_LIST names it, and an exec of a listed file
+gets the same fake identity as one with the bit. One lookup in a short
+list per execve(2); nothing per file access.
+
+---
+--- a/src/extension/fake_id0/fake_id0.c	2026-12-10 01:43:50.000000000 +0000
++++ b/src/extension/fake_id0/fake_id0.c	2026-12-17 09:21:27.696464756 +0000
+@@ -1337,6 +1337,68 @@
+ 	}
+ }
+ 
++/**
++ * Burrow: the setuid/setgid bits of the guest files listed in the file
++ * named by $PROOT_BURROW_SETID_LIST, one "<octal mode> <guest path>" per
++ * line.  Android drops these bits on an app's data, so the image's
++ * installer records them there; an exec of a listed file then gets the
++ * same fake identity as one of a file with the bit.  The list is read
++ * once, on the first execve(2).
++ */
++static mode_t burrow_listed_setid(const char *guest_path)
++{
++	static char **paths = NULL;
++	static mode_t *modes = NULL;
++	static size_t count = 0;
++	static bool loaded = false;
++	size_t i;
++
++	if (!loaded) {
++		const char *list = getenv("PROOT_BURROW_SETID_LIST");
++		char *line = NULL;
++		size_t size = 0;
++		FILE *file;
++
++		loaded = true;
++		file = (list != NULL) ? fopen(list, "r") : NULL;
++		while (file != NULL && getline(&line, &size, file) > 0) {
++			char *path;
++			char **new_paths;
++			mode_t *new_modes;
++			unsigned long mode = strtoul(line, &path, 8);
++
++			if (path == line || *path != ' ')
++				continue;
++			path++;
++			path[strcspn(path, "\n")] = '\0';
++			if (*path != '/')
++				continue;
++			new_paths = realloc(paths, (count + 1) * sizeof(*paths));
++			if (new_paths == NULL)
++				break;
++			paths = new_paths;
++			new_modes = realloc(modes, (count + 1) * sizeof(*modes));
++			if (new_modes == NULL)
++				break;
++			modes = new_modes;
++			paths[count] = strdup(path);
++			if (paths[count] == NULL)
++				break;
++			modes[count] = (mode_t) mode & (S_ISUID | S_ISGID);
++			count++;
++		}
++		free(line);
++		if (file != NULL)
++			fclose(file);
++	}
++
++	for (i = 0; guest_path != NULL && i < count; i++) {
++		if (strcmp(paths[i], guest_path) == 0)
++			return modes[i];
++	}
++	return 0;
++}
++
+ static int handle_sysexit_start(Tracee *tracee, Config *config) {
+ 	word_t result = peek_reg(tracee, CURRENT, SYSARG_RESULT);
+ 	word_t sysnum = get_sysnum(tracee, ORIGINAL);
+@@ -1369,6 +1431,9 @@
+ 	if (status < 0)
+ 		return 0; /* Not fatal.  */
+ 
++	/* Burrow: bits the filesystem dropped, from the image's list.  */
++	mode.st_mode |= burrow_listed_setid(tracee->new_exe);
++
+ 	if ((mode.st_mode & S_ISUID) != 0) {
+ 		config->euid = 0;
+ 		config->suid = 0;

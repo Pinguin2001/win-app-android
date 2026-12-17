@@ -175,6 +175,7 @@ pub fn install_rootfs(
     let staging = images_dir.join(format!(".staging-{version}"));
     remove_tree(&staging)?;
     let stats = extract_archive(archive, &staging.join("rootfs"), progress)?;
+    write_setid_list(&staging.join(SETID_LIST), &stats.setid)?;
 
     let final_dir = images_dir.join(version);
     if fs::symlink_metadata(&final_dir).is_ok() {
@@ -188,6 +189,22 @@ pub fn install_rootfs(
     }
     set_current(images_dir, version)?;
     Ok((final_dir.join("rootfs"), stats))
+}
+
+/// Beside an installed version's `rootfs`: its setuid/setgid files, one `<octal mode> /path`
+/// per line, for proot (`PROOT_BURROW_SETID_LIST`, patches/proot/0006; ADR-0011).
+pub const SETID_LIST: &str = "setid.list";
+
+fn write_setid_list(path: &Path, setid: &[(PathBuf, u32)]) -> Result<(), ImageError> {
+    let mut text = String::new();
+    for (rel, bits) in setid {
+        let Some(p) = rel.to_str() else { continue };
+        if p.contains('\n') {
+            continue;
+        }
+        text.push_str(&format!("{bits:o} /{}\n", p.trim_start_matches("./")));
+    }
+    fs::write(path, text).map_err(io_err(path))
 }
 
 /// Atomically points `images_dir/current` at `version` (a relative symlink).
@@ -305,6 +322,30 @@ mod tests {
             ..good
         };
         assert!(verify_artifact(&f, &wrong_hash).is_err());
+    }
+
+    #[test]
+    fn install_writes_the_setid_list_beside_the_rootfs() {
+        let d = tempfile::tempdir().unwrap();
+        let images = d.path().join("images");
+        let mut b = tar::Builder::new(Vec::new());
+        for (path, mode) in [
+            ("usr/bin/sudo", 0o4755),
+            ("usr/bin/crontab", 0o2755),
+            ("usr/bin/ls", 0o755),
+        ] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(4);
+            h.set_mode(mode);
+            h.set_cksum();
+            b.append_data(&mut h, path, &b"\x7fELF"[..]).unwrap();
+        }
+        let a = d.path().join("a.tar");
+        fs::write(&a, b.into_inner().unwrap()).unwrap();
+        let (root, stats) = install_rootfs(&a, &images, "1", |_| {}).unwrap();
+        assert_eq!(stats.setid.len(), 2);
+        let list = fs::read_to_string(root.parent().unwrap().join(SETID_LIST)).unwrap();
+        assert_eq!(list, "4000 /usr/bin/sudo\n2000 /usr/bin/crontab\n");
     }
 
     #[test]

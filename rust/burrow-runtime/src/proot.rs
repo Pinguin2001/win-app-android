@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// How guest ELF files get executable mappings (SPEC §6.3, SPIKE-1, ADR-0004).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,6 +208,18 @@ impl ProotSpec {
         // The app process (ART) blocks SIGPIPE, SIGQUIT and SIGUSR1 and its children inherit
         // that mask: proot clears it before starting the guest (patches/proot/0004).
         env.insert("PROOT_BURROW_RESET_SIGNALS".to_owned(), "1".to_owned());
+        // The image's setuid/setgid files (sudo), which Android does not keep on app data
+        // (patches/proot/0006, ADR-0011). Written beside the rootfs at install.
+        if let Some(list) = Path::new(&self.rootfs)
+            .parent()
+            .map(|d| d.join(crate::image::SETID_LIST))
+            .filter(|l| l.is_file())
+        {
+            env.insert(
+                "PROOT_BURROW_SETID_LIST".to_owned(),
+                list.to_string_lossy().into_owned(),
+            );
+        }
         if self.exec_strategy == ExecStrategy::Memfd {
             env.insert("PROOT_BURROW_EXEC_MEMFD".to_owned(), "1".to_owned());
         }
@@ -220,6 +233,7 @@ impl ProotSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn spec() -> ProotSpec {
         ProotSpec {
@@ -230,6 +244,22 @@ mod tests {
             command: vec!["/bin/bash".into(), "-lc".into(), "uname -a".into()],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn setid_list_beside_the_rootfs_goes_to_proot() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = spec();
+        s.rootfs = d.path().join("rootfs").to_str().unwrap().into();
+        assert!(
+            !s.build()
+                .unwrap()
+                .env
+                .contains_key("PROOT_BURROW_SETID_LIST")
+        );
+        fs::write(d.path().join("setid.list"), "4000 /usr/bin/sudo\n").unwrap();
+        let list = d.path().join("setid.list").to_str().unwrap().to_owned();
+        assert_eq!(s.build().unwrap().env["PROOT_BURROW_SETID_LIST"], list);
     }
 
     #[test]

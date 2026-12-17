@@ -11,7 +11,8 @@
 //! - Ownership is ignored (everything belongs to the app uid). setuid/setgid bits are kept on
 //!   files: they give the app nothing outside proot, but proot's fake_id0 makes an exec of such
 //!   a file pretend root, which is how `sudo`, `su` and `passwd` work in the guest. A filesystem
-//!   that refuses them gets the file without them (counted in `setid_dropped`).
+//!   that refuses them gets the file without them (counted in `setid_dropped`); the bits are
+//!   also returned in `ExtractStats::setid` for proot's list, since Android drops them.
 //! - Device nodes and FIFOs are skipped: the guest gets the host's `/dev` through a bind.
 
 use std::fs::{self, File, OpenOptions};
@@ -60,6 +61,10 @@ pub struct ExtractStats {
     /// Files whose setuid/setgid bit was kept, and those the filesystem refused it for.
     pub setid_files: u64,
     pub setid_dropped: u64,
+    /// Every setuid/setgid file of the archive (path relative to `dest`, `mode & 0o6000`),
+    /// whatever the filesystem kept: Android drops the bits on app data, so proot reads them
+    /// from the list `install_rootfs` writes (`PROOT_BURROW_SETID_LIST`, ADR-0011).
+    pub setid: Vec<(PathBuf, u32)>,
 }
 
 /// Counts the compressed bytes read, for a progress bar.
@@ -175,6 +180,9 @@ pub fn extract_tar(stream: impl Read, dest: &Path) -> Result<ExtractStats, Extra
                 }
             }
             replace_non_dir(&target)?;
+            if let Some(&(_, bits)) = stats.setid.iter().find(|(p, _)| *p == src_rel) {
+                stats.setid.push((rel.clone(), bits));
+            }
             if fs::hard_link(&src, &target).is_err() {
                 // Android's SELinux policy may deny link(2) in app data: copy instead.
                 fs::copy(&src, &target).map_err(io_err(&target))?;
@@ -202,6 +210,9 @@ pub fn extract_tar(stream: impl Read, dest: &Path) -> Result<ExtractStats, Extra
             };
             out.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(mtime))
                 .map_err(io_err(&target))?;
+            if setid != 0 {
+                stats.setid.push((rel.clone(), setid));
+            }
             if setid != 0
                 && out
                     .set_permissions(fs::Permissions::from_mode(final_mode | setid))
@@ -395,6 +406,19 @@ mod tests {
         assert_eq!(mode("usr/bin/sudo"), 0o4555);
         assert_eq!(mode("usr/bin/crontab"), 0o2555);
         assert_eq!((s.setid_files, s.setid_dropped), (3, 0));
+        let listed: Vec<_> = s
+            .setid
+            .iter()
+            .map(|(p, m)| (p.to_str().unwrap(), *m))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("usr/bin/su", 0o4000),
+                ("usr/bin/sudo", 0o4000),
+                ("usr/bin/crontab", 0o2000)
+            ]
+        );
         assert_eq!(fs::read_link(p("bin")).unwrap(), PathBuf::from("usr/bin"));
         assert_eq!(
             fs::read_link(p("etc/abs")).unwrap(),
