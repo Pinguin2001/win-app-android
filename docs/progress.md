@@ -154,6 +154,13 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
 
+### M3 run 7: sudo with a rebuilt image (Tab S9, Pixel 9)
+**Run 6 result** (owner): same sudo error. The install log showed `"setidFiles":0`: the CI image had no setuid files, because the non-root build's `--chown-to-caller` step cleared the bits (reproduced locally as a non-root caller; fixed, and `rootfs/build.sh` now fails if sudo has no setuid bit). The run 6 APK is unchanged.
+1. Download the `rootfs-full-arm64` artifact of the rootfs run for this commit (see the latest rootfs workflow run on `claude/wizardly-bohr-xa7o65`).
+2. Keep the run 6 APK. Home → **Install image from file** with the new zip. Expected in the install log: `"setidFiles":` about 12, `"setidDropped":` any value.
+3. In Konsole: `sudo id` (expected `uid=0(root)`), `sudo apt update`, `sudo apt install -y sl`.
+4. Share the install log line and any unexpected `sudo:` output.
+
 ### M3 run 6: sudo from the image's setid list (Tab S9, Pixel 9)
 **Run 5 result** (owner): the German layout works. sudo still failed: `/usr/bin/sudo` was `-r-xr-xr-x` (Android dropped the setuid bit).
 1. Install `build/apk/burrow-m3-run6-debug.apk`.

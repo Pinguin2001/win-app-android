@@ -83,6 +83,12 @@ fi
 # Image overlay (defaults, /usr/lib/burrow); grows with burrow-guest in M3.
 [ -d "$root/rootfs/overlay" ] && cp -a "$root/rootfs/overlay/." "$rfs/"
 
+# The image's setuid programs (sudo) need their bits in the tarball: the installer turns them
+# into proot's setid list (ADR-0011). A non-root build once lost them in --chown-to-caller.
+if [ -e "$rfs/usr/bin/sudo" ] && [ ! -u "$rfs/usr/bin/sudo" ]; then
+  echo "error: $rfs/usr/bin/sudo lost its setuid bit" >&2; exit 1
+fi
+
 name="rootfs-$version-$arch.tar.zst"
 tar --sort=name --numeric-owner --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" --clamp-mtime \
     --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime \

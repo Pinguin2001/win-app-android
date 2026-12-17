@@ -41,6 +41,10 @@
 - No security change: Android mounts app data `nosuid`, so the kernel ignores the bits. They
   only steer proot's emulation inside the app's own sandbox.
 - Images installed before this change have no `setid.list`, so they need a reinstall.
+- The image tarball must carry the bits. A non-root build (GitHub Actions) used to lose them
+  in `rootfs/mmdebstrap.sh --chown-to-caller`, since `chown` clears setuid/setgid; the
+  installer then listed nothing (`setidFiles: 0`, Tab S9 run 6). The chown step now restores
+  them, and `rootfs/build.sh` fails if `/usr/bin/sudo` has no setuid bit.
 - Packages installed later (`apt`) with setuid files are not in the list. dpkg's chmod
   succeeds for fake root, but the bit is gone on Android, so such a file runs unprivileged.
   The full image's own setuid programs (sudo, su, passwd, mount, …) are listed. Adding
