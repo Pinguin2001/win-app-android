@@ -161,7 +161,7 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
 Owner's choices: **GPU now, M4 after**; **G1 first, then G2**.
 
 **Scope (SPEC §11 M5)**
-- [ ] ◐ Burrow Mesa build (Turnip KGSL + Zink): `rootfs/debian/build-mesa-deb.sh`, Debian's Mesa 26.2.8-2 with `-Dfreedreno-kmds=msm,kgsl` → `+burrow1`. It is in the arm64 full image (`rootfs.yml`, cached). Burrow's own apt repository is still to do.
+- [ ] ◐ Burrow Mesa build (Turnip KGSL + Zink): `rootfs/debian/build-mesa-deb.sh`, Debian's Mesa 26.2.8-2 with `-Dfreedreno-kmds=msm,kgsl` → `+burrow1`. It is in the arm64 full image (`rootfs.yml`, cached). **CI green:** `rootfs` [run 50071289052](https://github.com/Pinguin2001/win-app-android/actions/runs/50071289052): arm64 Mesa built natively (the build checks that Turnip has the KGSL backend). Image `rootfs-20261215-full-arm64.tar.zst`: 538 MB compressed, 974 packages, SHA-256 `44f9e6bc…279ad1`, no ELF below 16 KB alignment. Artifact `rootfs-full-arm64` until 2026-12-24. Locally (amd64): the six `.debs` install over Debian's with apt consistent, and llvmpipe and Zink (on lavapipe) render. Burrow's own apt repository is still to do.
 - [ ] ⧗ G1 for Adreno. The app asks for G1 when the probe finds Adreno with KGSL (`BackendSelector`, `GpuTier`, Home → Graphics; `GpuTierTest` 2, `BackendSelectorTest`). `session-start` checks Zink on Turnip (cached) and falls back to S with a reason. `ci/plasma-proot-sim.sh` asks for G1 and checks the fallback. Device check: run 12.
 - [ ] G2 per SPIKE-8 (host-allocated AHBs, KWin on the GPU, direct `setBuffer`).
 - [ ] Tier microbenchmark and auto-selection.
@@ -178,7 +178,7 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 _(Manual steps for a human to run on hardware, with expected results.)_
 
 ### M5 run 12: G1, the desktop on the Adreno GPU (Tab S9)
-Needs a new image: the `rootfs-full-arm64` artifact of the `rootfs` run for this commit (Burrow's Mesa, mesa-utils, vulkan-tools, glmark2), installed with *Install image from file*, and `build/apk/burrow-m5-run12-debug.apk`.
+Needs a new image: the `rootfs-full-arm64` artifact of `rootfs` [run 50071289052](https://github.com/Pinguin2001/win-app-android/actions/runs/50071289052) (Burrow's Mesa, mesa-utils, vulkan-tools, glmark2; zip SHA-256 `9d7e9020…2fb0c04`), installed with *Install image from file*, and `build/apk/burrow-m5-run12-debug.apk`.
 1. Report screen: expect `Graphics tier: G1 (Adreno through KGSL: …)`. Home → Graphics: leave it on *Automatic*.
 2. Start the desktop. In the Logs, find `desktop: graphics G1 asked` and the guest's line `burrow-session: graphics G1: zink Vulkan … (Turnip Adreno (TM) 740 …)`, or `graphics S (G1 not available: <reason>)`. Share the line either way.
 3. If G1 is used: does the desktop look right (panel, Kickoff, windows, no corruption), and does it feel faster or slower than before? In Konsole: `vulkaninfo --summary` (expect "Turnip Adreno (TM) 740"), `eglinfo -B | grep -i renderer`, then `glmark2-es2-wayland` (share the score) and `vkcube-wayland` (or `vkcube --wsi wayland`). Firefox: does `about:support` show WebRender on the GPU (Compositing: WebRender)?
