@@ -155,7 +155,7 @@ Both backends render through one **Burrow host compositor**: a small Wayland com
        adb shell pm grant dev.burrow.desktop android.permission.MANAGE_VIRTUAL_MACHINE
        adb shell pm grant dev.burrow.desktop android.permission.USE_CUSTOM_VIRTUAL_MACHINE
        ```
-     - disabling the phantom-process limit (Developer options → "Disable child process restrictions", or `adb shell settings put global settings_enable_monitor_phantom_procs false`).
+     - disabling the phantom-process limit (Developer options → "Disable child process restrictions", or `adb shell settings put global settings_enable_monitor_phantom_procs false`). **Required** for the proot desktop (ADR-0013); the same card shows on Home while the limit is on.
   6. **Samsung devices only** (detected through `Build.MANUFACTURER`): a checklist with deep links into Settings:
      - battery usage set to *Unrestricted*;
      - Burrow excluded from *Sleeping apps* and *Deep sleeping apps*;
@@ -232,7 +232,7 @@ Selection rule: use AVF if it is fully available and passed a test boot, otherwi
   - Fake `/proc` files are needed because Android hides `/proc/stat` and similar from apps. They are refreshed by the host every 2 s (the `stat` CPU counters are approximated from the host process's own usage) so system monitors don't crash.
 - **Process tree and phantom processes**
   - Android 12+ may kill "phantom" child processes once there are more than 32 across all apps. Plasma needs about 25 to 40 processes.
-  - The app MUST detect SIGKILLs of guest processes that it did not cause while in the foreground, then show the fix-it card from §6.1.
+  - On the proot backend the desktop MUST NOT start while the limit is on (`Settings.Global` `settings_enable_monitor_phantom_procs` unset or `true`). Home shows the fix-it card from §6.1 instead of enabling *Start desktop* and follows the setting live ([ADR-0013](docs/adr/0013-desktop-requires-the-phantom-process-limit-off.md); this replaces detecting the kills after the fact). AVF is not gated.
   - It MUST also keep the process count low by default: Baloo, KDE Connect, Discover notifier, kwalletd autostart and DrKonqi are disabled in the image.
 - **Syscall gaps.** The Android app seccomp filter traps some syscalls with SIGSYS. proot MUST catch every one of them. See §6.3.1.
 - **No systemd.** The image ships `startkderc` with `[General] systemdBoot=false`. `session-start` launches `dbus-daemon --session`, PipeWire and WirePlumber, `burrow-agent`, then `startplasma-wayland` (or `startplasmamobile`). Sessions are wrapped with `dbus-run-session`.
@@ -701,7 +701,7 @@ Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO
 - Full image with Plasma and pre-built caches (§6.3.2 layer 1).
 - `burrow-guest` `.deb`, `session-start`, the agent's `Hello`/`SessionReady`/lifecycle.
 - Nested KWin, Xwayland, Desktop and Mobile shell selection.
-- Fake `/proc`, DNS, the process-count trims, phantom-process detection with its fix-it card, Samsung onboarding steps (§12, "Other risks").
+- Fake `/proc`, DNS, the process-count trims, the phantom-process gate with its fix-it card (ADR-0013), Samsung onboarding steps (§12, "Other risks").
 
 **Acceptance:**
 - §10.2 steps 1–4 pass in CI.
@@ -798,7 +798,7 @@ PipeWire pipe-tunnel sink and source, AAudio bridge, audio focus, latency modes.
 | **SPIKE-12** | Under proot on Mali (Pixel 9), can host-side `virglrenderer` (Venus on Android Vulkan) allocate guest render targets as AHBs and present them directly? | Pixel 9 proot GPU performance | Prototype after M9's G1 | Stay on G1 (readback) or S |
 
 **Other risks**
-- **Phantom-process kills:** mitigated by detection, user guidance and process trimming. AVF avoids it.
+- **Phantom-process kills:** prevented by requiring the limit off before the proot desktop starts (ADR-0013), plus process trimming. AVF avoids it.
 - **Samsung-specific (Tab S9):**
   - One UI **Auto Blocker** blocks sideloaded installs and USB commands until it is turned off.
   - **Sleeping apps / Deep sleeping apps** and battery "Optimized" mode can kill the session.

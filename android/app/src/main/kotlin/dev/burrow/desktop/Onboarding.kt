@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.burrow.runtime.BurrowRuntime
 import dev.burrow.runtime.JobState
+import dev.burrow.runtime.PhantomLimit
 import dev.burrow.runtime.SessionService
 import dev.burrow.runtime.Shell
 
@@ -150,14 +151,11 @@ private fun PowerUserStep(runtime: BurrowRuntime) {
         "Enable the AVF backend. These permissions can only be granted over adb.",
         "adb devices\nadb shell pm grant $pkg android.permission.MANAGE_VIRTUAL_MACHINE\nadb shell pm grant $pkg android.permission.USE_CUSTOM_VIRTUAL_MACHINE",
     ) { OutlinedButton(onClick = { runtime.refreshReport() }) { Text("Re-check") } }
-    AdbCard(
-        "Stop Android from killing Linux processes (phantom-process limit). Or: Developer options → Disable child process restrictions.",
-        "adb shell settings put global settings_enable_monitor_phantom_procs false",
-    )
+    PhantomLimitCard(runtime)
 }
 
 @Composable
-private fun AdbCard(text: String, command: String, extra: @Composable () -> Unit = {}) {
+internal fun AdbCard(text: String, command: String, extra: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,4 +179,22 @@ private fun SamsungStep() {
     Text("• Keep Auto Blocker off if you install Burrow updates outside an app store.")
     Text("• DeX: Burrow keeps running when you switch DeX on or off.")
     Button(onClick = { context.startActivity(appDetails) }) { Text("Open Burrow's app settings") }
+}
+
+/**
+ * The fix-it card for Android's phantom-process limit (ADR-0013). The desktop does not start
+ * while the limit is on; the card disappears by itself once it is off.
+ */
+@Composable
+internal fun PhantomLimitCard(runtime: BurrowRuntime) {
+    val limit by runtime.phantomLimit.collectAsStateWithLifecycle()
+    if (limit == PhantomLimit.OFF) {
+        Text("Android's phantom-process limit is off: the desktop can start.", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    AdbCard(
+        "Required for the desktop: turn off Android's phantom-process limit, or Android kills Linux processes " +
+            "once there are more than 32. Developer options → Disable child process restrictions, or from a computer:",
+        PhantomLimit.ADB_COMMAND,
+    ) { OutlinedButton(onClick = { runtime.refreshPhantomLimit() }) { Text("Re-check") } }
 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.LinearProgressIndicator
 import dev.burrow.desktop.input.TouchMode
@@ -43,6 +44,7 @@ import dev.burrow.runtime.DownloadState
 import dev.burrow.runtime.ImageDownloadWorker
 import dev.burrow.runtime.JobState
 import dev.burrow.runtime.LogSource
+import dev.burrow.runtime.PhantomLimit
 import dev.burrow.runtime.SessionService
 import dev.burrow.runtime.Shell
 import dev.burrow.runtime.label
@@ -119,16 +121,23 @@ fun HomeScreen(runtime: BurrowRuntime) {
                     }
                 }
                 val desktopRunning by runtime.desktop.collectAsStateWithLifecycle()
+                val phantomLimit by runtime.phantomLimit.collectAsStateWithLifecycle()
+                LifecycleResumeEffect(Unit) {
+                    runtime.refreshPhantomLimit()
+                    onPauseOrDispose {}
+                }
+                val canStart = image != null && !running && phantomLimit == PhantomLimit.OFF
+                if (!desktopRunning && phantomLimit == PhantomLimit.ON) PhantomLimitCard(runtime)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (desktopRunning) {
                         Button(onClick = { DisplayActivity.openDesktop(context) }) { Text("Open desktop") }
                     } else {
-                        Button(enabled = image != null && !running, onClick = {
+                        Button(enabled = canStart, onClick = {
                             DisplayActivity.startDesktop(context, touchMode, Shell.resolve(shellPref, smallestWidth))
                         }) { Text("Start desktop") }
                     }
                     if (runtime.sideloadAllowed) {
-                        OutlinedButton(enabled = image != null && !running, onClick = {
+                        OutlinedButton(enabled = canStart, onClick = {
                             DisplayActivity.startDesktop(context, touchMode, Shell.DESKTOP, diagnose = true)
                         }) { Text("Diagnose KWin") }
                     }

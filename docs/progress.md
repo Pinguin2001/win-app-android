@@ -132,7 +132,8 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
   - `SessionFreezer` (reconciler: freeze when running, hidden and the delay expired; `SessionFreezerTest` 6), `DesktopHost` (the compositor and its input ring live per process, stopped when the session ends), `DisplayActivity` reattach, `ChildProcesses` (proot's pid from `/proc`, as `Process.pid()` needs API 37.2; `ChildProcessesTest` 3).
   - Device check: **Tab S9 run 10 works** (reattach, freeze after 5 min, thaw, Stop); Pixel 9 pending.
 - [x] Process count on the device: 17 guest processes at SessionReady, 15 at the freeze (Tab S9 run 10), under the 32 limit with the image's trims.
-- [ ] Still open: phantom-process detection with its fix-it card (the onboarding adb card exists), KWin first-frame phase in the cold-start split.
+- [ ] ⧗ **Phantom-process gate** ([ADR-0013](adr/0013-desktop-requires-the-phantom-process-limit-off.md), owner's choice: "disable starting the container if the setting isn't set correctly", replacing kill detection). *Start desktop* stays disabled while `settings_enable_monitor_phantom_procs` is not `false`; Home shows the fix-it card (Developer options route, adb command, Re-check) and follows the setting live. `runDesktop` and `DisplayActivity` refuse too. `PhantomLimitTest` (2). Device check: run 11.
+- [ ] Still open: KWin first-frame phase in the cold-start split.
 - [ ] ◐ Plasma 6.8 + patched KWin `.debs` (overlays) ([ADR-0010](adr/0010-plasma-6.8-from-experimental.md)). **Owner's choice after run 3: skip the stock-6.7.4 device milestone.** Stock KWin 6.7.4 cannot run under Android's app SELinux policy (null udev monitor in `GpuManager`). Patch `0001` already tolerates that. Done so far:
   - `rootfs/apt/pin-plasma-6.8.sh`: experimental's 6.8.x binaries (119 for the desktop set) pinned over testing; Qt 6.11.2 and Frameworks 6.32 stay at testing (apt simulation in a testing container).
   - `rootfs/debian/build-kwin-deb.sh`: Debian's `kwin 4:6.8.4-1` + `patches/kwin` as `4:6.8.4-1+burrow1`; both patches apply to Debian's source.
@@ -161,6 +162,13 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M3 run 11: the desktop needs the phantom-process limit off (Tab S9, Pixel 9)
+1. Install `build/apk/burrow-m3-run11-debug.apk`. If the limit is already off, turn it back on first: `adb shell settings put global settings_enable_monitor_phantom_procs true` (or delete it: `adb shell settings delete global settings_enable_monitor_phantom_procs`).
+2. Open Home. Expected: *Start desktop* and *Diagnose KWin* are greyed out, and the fix-it card shows the adb command with Copy and Re-check.
+3. With Home open, run `adb shell settings put global settings_enable_monitor_phantom_procs false` (or toggle Developer options → *Disable child process restrictions* and come back). Expected: the card goes away at once (or on return), and the line "the desktop can start" shows; *Start desktop* is enabled.
+4. Start the desktop. Expected: the Logs show `desktop: phantom-process limit off`, and Plasma comes up as before.
+5. Turn the limit back on while the desktop runs. Expected: the running session is not touched; after Stop, *Start desktop* is greyed out again.
 
 ### M3 run 10: the desktop keeps running in the background (Tab S9, Pixel 9)
 **Result** (owner, 2026-12-17, Tab S9): **works.** Back → `desktop: hidden`, Open desktop → `desktop: reattached at 2800x1752` (no new login; `top` kept running), `desktop: frozen after 5.0 min hidden (15 guest processes stopped)`, `desktop: thawed, the desktop is visible again (15 guest processes continued)` 5 min later, then Stop → logout, `SessionExited 0`, compositor stopped. SessionReady at +5.5 s; **17 guest processes at SessionReady** (Android's phantom limit is 32 across all apps). Pixel 9 not reported yet. ([log excerpt](spikes/evidence/m3/tab-s9-run10.txt))

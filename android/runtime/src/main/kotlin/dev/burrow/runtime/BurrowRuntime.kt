@@ -89,7 +89,18 @@ class BurrowRuntime private constructor(private val app: Context) {
     private val _probeRuns = MutableStateFlow<List<ProbeRun>>(emptyList())
     val probeRuns: StateFlow<List<ProbeRun>> = _probeRuns.asStateFlow()
 
+    private val _phantomLimit = MutableStateFlow(readPhantomLimit())
+    /** Android's phantom-process limit, kept current (ADR-0013: the proot desktop needs it off). */
+    val phantomLimit: StateFlow<PhantomLimit> = _phantomLimit.asStateFlow()
+
     init {
+        // adb or Developer options change the setting while Burrow runs: follow it.
+        app.contentResolver.registerContentObserver(
+            android.provider.Settings.Global.getUriFor(PhantomLimit.SETTING), false,
+            object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) = refreshPhantomLimit()
+            },
+        )
         logs.append(LogSource.HOST, "Burrow ${app.packageName} v$appVersion, native ${runCatching { dev.burrow.jni.BurrowNative.version() }.getOrElse { "unavailable: $it" }}")
         scope.launch { refreshImage(); refreshReport() }
     }
@@ -228,6 +239,11 @@ class BurrowRuntime private constructor(private val app: Context) {
             logs.append(LogSource.RUNTIME, "the installed image ${_image.value} has no Plasma session: install the full image (Home → Install image from file)")
             return@launchJob false to "no Plasma in the installed image"
         }
+        refreshPhantomLimit()
+        if (_phantomLimit.value == PhantomLimit.ON) {
+            logs.append(LogSource.RUNTIME, "desktop: not started: Android's phantom-process limit is on and would kill Plasma's processes. Turn it off: ${PhantomLimit.ADB_COMMAND}")
+            return@launchJob false to "phantom-process limit on"
+        }
         val strategy = selectStrategy()
         if (diagnose) installCrashReporter(rootfs)
         paths.userRun.mkdirs()
@@ -250,7 +266,7 @@ class BurrowRuntime private constructor(private val app: Context) {
                     cpu?.let { it.big + it.mid } ?: Runtime.getRuntime().availableProcessors(),
                     keyboard,
                 )
-                logs.append(LogSource.RUNTIME, "desktop: phantom-process monitor ${phantomMonitor()}")
+                logs.append(LogSource.RUNTIME, "desktop: phantom-process limit off")
                 logs.append(LogSource.RUNTIME, "desktop: ${shell.key} shell, LANG=${env["LANG"]}, keyboard ${keyboard?.toString() ?: "none attached (Plasma's own)"}, ${env["LP_NUM_THREADS"]} render threads; proot starting at +${SystemClock.elapsedRealtime() - t0} ms")
                 val r = proot.exec(
                     if (diagnose) listOf("/bin/sh", "-c", DesktopSession.KWIN_DIAGNOSIS) else listOf(DesktopSession.SESSION_START, shell.key),
@@ -289,13 +305,12 @@ class BurrowRuntime private constructor(private val app: Context) {
         }.onFailure { logs.append(LogSource.RUNTIME, "diag: no crash reporter in this build: $it") }
     }
 
-    /** The phantom-process limit (SPEC §6.3): "on", "off" (disabled by the user) or "default". */
-    private fun phantomMonitor(): String =
-        when (android.provider.Settings.Global.getString(app.contentResolver, "settings_enable_monitor_phantom_procs")) {
-            "false" -> "off"
-            "true" -> "on"
-            else -> "default (on)"
-        }
+    private fun readPhantomLimit(): PhantomLimit =
+        PhantomLimit.of(android.provider.Settings.Global.getString(app.contentResolver, PhantomLimit.SETTING))
+
+    fun refreshPhantomLimit() {
+        _phantomLimit.value = readPhantomLimit()
+    }
 
     /** [stop], then [after] once the job has ended (at most ~12 s later). */
     fun stopThen(after: () -> Unit) {

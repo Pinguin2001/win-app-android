@@ -51,6 +51,7 @@ import dev.burrow.runtime.BurrowRuntime
 import dev.burrow.runtime.SessionService
 import dev.burrow.runtime.Shell
 import dev.burrow.runtime.LogSource
+import dev.burrow.runtime.PhantomLimit
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -114,6 +115,15 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (shell == null && intent.action == ACTION_OPEN_DESKTOP) {
             finish()   // the session ended meanwhile
             return
+        }
+        if (shell != null && DesktopHost.handle == 0L) {
+            runtime.refreshPhantomLimit()
+            if (runtime.phantomLimit.value == PhantomLimit.ON) {
+                // ADR-0013: Home shows the fix-it card; nothing starts.
+                runtime.logs.append(LogSource.RUNTIME, "desktop: not started: Android's phantom-process limit is on (${PhantomLimit.ADB_COMMAND})")
+                finish()
+                return
+            }
         }
         ring = if (shell != null) DesktopHost.ring else InputRing()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
