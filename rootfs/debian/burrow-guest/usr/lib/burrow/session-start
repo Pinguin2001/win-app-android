@@ -32,7 +32,7 @@ g1_check() {
     if [ "$(sed -n 2p "$cache")" = fail ]; then sed -n 3p "$cache"; return 1; fi
     sed -n 2p "$cache"; return 0
   fi
-  renderer=$(GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless timeout 20 eglinfo -B 2>/dev/null |
+  renderer=$(GALLIUM_DRIVER=zink timeout 20 eglinfo -B -p surfaceless 2>/dev/null |
     grep -m1 -i "renderer:.*zink" | sed 's/^.*renderer: *//')
   mkdir -p "${cache%/*}"
   case "$renderer" in
