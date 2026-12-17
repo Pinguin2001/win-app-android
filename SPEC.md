@@ -338,12 +338,9 @@ Under proot, CPU code runs natively. The overhead comes from syscalls that need 
   - explicitly **excluded**: `plasma-nm`, NetworkManager, `polkitd` agents, `plasma-discover`, `baloo` indexer, `kdeconnect`, `drkonqi`;
   - the **burrow-guest** `.deb` (agent, IME bridge, session scripts, defaults);
   - optional meta-packages offered in-app: `burrow-apps-internet` (Firefox ESR), `burrow-apps-office` (LibreOffice), `burrow-apps-dev`.
-- **Mesa:** Burrow's own build of Mesa (same major version as Debian or newer), shipped from Burrow's apt repository and pinned over Debian's. It is built with:
-  - `-Dgallium-drivers=llvmpipe,zink,virgl`
-  - `-Dvulkan-drivers=freedreno,swrast,virtio`
-  - `-Dfreedreno-kmds=kgsl,msm`
+- **Mesa:** Burrow's own build of Mesa, pinned over Debian's. Since M5 ([ADR-0014](docs/adr/0014-gpu-on-adreno-before-input-ux.md)) this is Debian's own `mesa` source at the snapshot (26.2.8) with one change, `-Dfreedreno-kmds=msm,kgsl` (Debian builds msm only), as `+burrow1` `.debs` (`rootfs/debian/build-mesa-deb.sh`) installed into the arm64 full image. Debian's driver set already has zink, llvmpipe, virgl, freedreno (Turnip), lavapipe and venus.
 
-  This gives Turnip over KGSL for Adreno, Venus for non-Adreno and AVF, and lavapipe/llvmpipe as the fallback.
+  This gives Turnip over KGSL for Adreno, Venus for non-Adreno and AVF, and lavapipe/llvmpipe as the fallback. Shipping it from Burrow's own apt repository (for updates inside the guest) is still to do.
 - **Defaults baked in** (`/etc/xdg` overrides):
   - Breeze theme, animations shortened by half, no desktop effects that need blur in Tier S, single-click open, touch-friendly scrollbar width on Mobile.
   - Baloo off; KWallet disabled (PAM auto-unlock is impossible); DrKonqi off; the "discover notifier" autostart removed.
@@ -405,6 +402,7 @@ Notes:
   - **Stage B (G2, M5):** the layer buffers become host-allocated AHBs passed over `burrow_hwbuffer_v1` and imported as EGLImages on Zink/Turnip. The host presents them directly. This removes the readback.
 - **Per-device priorities:**
   - **Galaxy Tab S9 (Adreno 740):** G2 is the target and the default once it works (M5). Turnip supports a7xx with the KGSL kernel interface, which apps may open.
+    - **G1 first** (ADR-0014): the app asks for G1 when the probe finds an Adreno and can open `/dev/kgsl-3d0` (`BURROW_GPU_TIER=G1`; Home → Graphics: Automatic, GPU, Software). `session-start` uses G1 only if Burrow's Mesa is installed, KGSL opens and `eglinfo` shows Zink on Turnip; that check is cached per driver build. Otherwise it falls back to S and logs why. G1 sets `GALLIUM_DRIVER=zink` (KWin and GL apps) and `MESA_VK_WSI_DEBUG=sw` (Vulkan swapchains present through wl_shm, as the host offers no dmabuf before G2). Plasma's QtQuick stays on its software backend until measured (SPIKE-7).
     - Start with **linear** AHBs for KWin's output (simplest import, no gralloc metadata).
     - Then move to **UBWC-compressed** buffers if the benchmark shows a bandwidth win (this needs Qualcomm gralloc layout metadata; part of SPIKE-8).
     - KWin's output AHB is passed to `ASurfaceTransaction_setBuffer` directly. No host copy and no host GPU pass.
@@ -661,7 +659,7 @@ This proves the KWin-nested, agent, IME and clipboard paths without a phone.
 
 Each milestone ends with its acceptance criteria met **and evidence recorded** in `docs/progress.md`: test names, CI links, screenshots, or the device-test notes the human runs on hardware. **Acceptance is checked on both primary devices** (Tab S9 and Pixel 9) unless a criterion names one. A milestone needing device verification is "done pending device check" until a human confirms it.
 
-Order rationale: get proot working on both devices first, then the Tab S9 fast path, then the Pixel AVF path.
+Order rationale: get proot working on both devices first, then the Tab S9 fast path, then the Pixel AVF path. **M5 (GPU on Adreno) runs before M4** (owner's choice, [ADR-0014](docs/adr/0014-gpu-on-adreno-before-input-ux.md)); M3's remaining items (app-kill recovery, device acceptance) continue alongside.
 
 ### M0: Feasibility spikes
 Write a `docs/spikes/SPIKE-n-*.md` report for each spike in §12, ending with GO, NO-GO or a modified plan. Spikes that need a device produce **ready-to-run test APKs and step-by-step instructions** for the human, plus any part that can be checked on desktop Linux.
@@ -885,13 +883,14 @@ Unit-test every entry.
 }
 ```
 
-## Appendix D: Guest session environment (Tier S, proot)
+## Appendix D: Guest session environment (proot)
 
 ```
 XDG_RUNTIME_DIR=/run/user/1000      XDG_SESSION_TYPE=wayland   XDG_CURRENT_DESKTOP=KDE
 WAYLAND_DISPLAY=burrow-0            # host socket, inside $XDG_RUNTIME_DIR
 BURROW_CONTROL=/run/user/1000/burrow/control.sock
-BURROW_KWIN_SURFACELESS=1           GALLIUM_DRIVER=llvmpipe     # Tier S; G1: GALLIUM_DRIVER=zink (ADR-0005)
+BURROW_GPU_TIER=S|G1                # asked by the host; session-start checks G1 and may fall back (ADR-0014)
+BURROW_KWIN_SURFACELESS=1           GALLIUM_DRIVER=llvmpipe     # Tier S; G1: GALLIUM_DRIVER=zink MESA_VK_WSI_DEBUG=sw (ADR-0005, -0014)
 LP_NUM_THREADS=<big+mid cores>      QT_QUICK_BACKEND=<software|unset per SPIKE-7>
 PLASMA_USE_QT_SCALING=1
 GLIBC_TUNABLES=glibc.pthread.rseq=0 # rseq is blocked by Android's filter (SPIKE-2); avoids a trap per thread

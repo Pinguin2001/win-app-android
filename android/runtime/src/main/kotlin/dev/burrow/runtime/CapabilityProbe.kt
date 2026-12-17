@@ -49,7 +49,7 @@ class CapabilityProbe(private val context: Context, private val paths: RuntimePa
                 },
                 sigsysPolicyApi = Build.VERSION.SDK_INT,
             ),
-            selection = BackendSelector.select(avf, vendor),
+            selection = BackendSelector.select(avf, vendor, canOpen("/dev/kgsl-3d0")),
         )
     }
 

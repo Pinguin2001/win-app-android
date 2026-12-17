@@ -26,6 +26,7 @@ class DesktopSessionTest {
                 "LANG" to "de_DE.UTF-8",
                 "TZ" to "Europe/Berlin",
                 "LP_NUM_THREADS" to "7",
+                "BURROW_GPU_TIER" to "S",
             ),
             env,
         )

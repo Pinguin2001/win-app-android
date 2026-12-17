@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +44,7 @@ import dev.burrow.runtime.DesktopSession
 import dev.burrow.runtime.DownloadState
 import dev.burrow.runtime.ImageDownloadWorker
 import dev.burrow.runtime.JobState
+import dev.burrow.runtime.GpuTier
 import dev.burrow.runtime.LogSource
 import dev.burrow.runtime.PhantomLimit
 import dev.burrow.runtime.SessionService
@@ -117,6 +119,15 @@ fun HomeScreen(runtime: BurrowRuntime) {
                     for ((key, label) in listOf("desktop" to "Desktop", "mobile" to "Mobile", "auto" to "Automatic")) {
                         FilterChip(selected = shellPref == key, onClick = {
                             shellPref = key; prefs.edit().putString(Shell.PREF_KEY, key).apply()
+                        }, label = { Text(label) })
+                    }
+                }
+                var tierPref by remember { mutableStateOf(prefs.getString(GpuTier.PREF_KEY, GpuTier.PREF_DEFAULT) ?: GpuTier.PREF_DEFAULT) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Graphics", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall)
+                    for ((key, label) in GpuTier.PREF_CHOICES) {
+                        FilterChip(selected = tierPref == key, onClick = {
+                            tierPref = key; prefs.edit().putString(GpuTier.PREF_KEY, key).apply()
                         }, label = { Text(label) })
                     }
                 }

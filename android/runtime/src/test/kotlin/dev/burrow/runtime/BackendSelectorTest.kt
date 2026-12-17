@@ -18,11 +18,15 @@ class BackendSelectorTest {
     }
 
     @Test
-    fun tierIsSWithAPerGpuReason() {
-        val s = BackendSelector.select(CapabilityReport.Avf(present = false), qcom)
-        assertEquals("S", s.graphicsTier)
-        assertEquals("Tier S until G2 on Adreno lands (M5)", s.tierReason)
-        assertEquals("Tier S until G1 on Venus lands (M9)", BackendSelector.select(CapabilityReport.Avf(present = false), "ARM").tierReason)
+    fun tierIsG1OnAdrenoWithKgslUnderProot() {
+        val noAvf = CapabilityReport.Avf(present = false)
+        assertEquals("G1", BackendSelector.select(noAvf, qcom, kgslAccessible = true).graphicsTier)
+        val noKgsl = BackendSelector.select(noAvf, qcom, kgslAccessible = false)
+        assertEquals("S", noKgsl.graphicsTier)
+        assertEquals("Tier S: /dev/kgsl-3d0 cannot be opened", noKgsl.tierReason)
+        assertEquals("Tier S until G1 on Venus lands (M9)", BackendSelector.select(noAvf, "ARM").tierReason)
+        val avf = CapabilityReport.Avf(present = true, permissionsGranted = true, customImageBoot = "ok")
+        assertEquals("S", BackendSelector.select(avf, qcom, kgslAccessible = true).graphicsTier)
     }
 
     @Test

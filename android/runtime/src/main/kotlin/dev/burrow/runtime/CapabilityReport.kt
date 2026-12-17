@@ -51,18 +51,21 @@ data class CapabilityReport(
 
 /** SPEC §6.2.1 selection rule, plus the M1 tier rule of §6.7. Pure, unit-tested. */
 object BackendSelector {
-    fun select(avf: CapabilityReport.Avf, gpuVendor: String): CapabilityReport.Selection {
+    fun select(avf: CapabilityReport.Avf, gpuVendor: String, kgslAccessible: Boolean = false): CapabilityReport.Selection {
         val (backend, reason) = when {
             !avf.present -> "proot" to "AVF not available on this device or Android version"
             !avf.permissionsGranted -> "proot" to "AVF permissions not granted (adb steps in onboarding)"
             avf.customImageBoot != "ok" -> "proot" to "AVF custom-image test boot ${avf.customImageBoot}"
             else -> "avf" to "AVF available and test boot passed"
         }
-        val tierReason = when {
-            gpuVendor.contains("Qualcomm", ignoreCase = true) -> "Tier S until G2 on Adreno lands (M5)"
-            else -> "Tier S until G1 on Venus lands (M9)"
+        val adreno = gpuVendor.contains("Qualcomm", ignoreCase = true)
+        val (tier, tierReason) = when {
+            backend == "avf" -> "S" to "Tier S inside the VM until virtio-gpu (SPIKE-4)"
+            adreno && kgslAccessible -> "G1" to "Adreno through KGSL: Turnip + Zink (G1, ADR-0014); checked again at session start"
+            adreno -> "S" to "Tier S: /dev/kgsl-3d0 cannot be opened"
+            else -> "S" to "Tier S until G1 on Venus lands (M9)"
         }
-        return CapabilityReport.Selection(backend, reason, "S", tierReason)
+        return CapabilityReport.Selection(backend, reason, tier, tierReason)
     }
 
     /** CPU clusters from `cpu_capacity` values: the top capacity is "big", the bottom "little". */

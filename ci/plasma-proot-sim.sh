@@ -87,6 +87,9 @@ json.dump({
         "LANG": "en_US.UTF-8", "TZ": "UTC", "LP_NUM_THREADS": ncpu,
         # A German keyboard attached (DesktopSession.guestEnv).
         "BURROW_XKB_LAYOUT": "de", "BURROW_XKB_VARIANT": "",
+        # What the app asks for on an Adreno with KGSL (ADR-0014); with no KGSL here,
+        # session-start must fall back to S and say why.
+        "BURROW_GPU_TIER": "G1",
     },
     "command": ["/usr/lib/burrow/session-start", "desktop"],
 }, open(out, "w"))
@@ -113,6 +116,11 @@ for _ in $(seq 1800); do
 done
 [ -n "$ready" ] || fail "no SessionReady within 180 s ($(cmd agent))"
 echo "PASS  SessionReady at $ready ms (KWin's first frame at ${first:-?} ms; agent: $(agent ready_ms) ms)"
+tierline=$(grep -m1 "burrow-session: graphics" "$b/session.log" || true)
+case "$tierline" in
+  *"graphics S (G1 not available: "*) echo "PASS  graphics: G1 asked, no KGSL here, fell back (${tierline#*: })" ;;
+  *) fail "graphics: expected a fallback from G1 to S, got '${tierline:-no line}'" ;;
+esac
 
 panel="0 0"; panel_ms=""
 for _ in $(seq 240); do

@@ -157,11 +157,32 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
 - [x] `apt install` of a new package works. **Tab S9 run 7:** `sudo apt install sl firefox-esr` installed both from the snapshot mirror, and Firefox ran (run 9). Pixel 9: not checked separately (same image and proot).
 - [ ] ⧗ Stop, restart and app-kill recovery work.
 
+## M5: Zero-copy GPU on Adreno (Tab S9) (started 2026-12-17, before M4: [ADR-0014](adr/0014-gpu-on-adreno-before-input-ux.md))
+Owner's choices: **GPU now, M4 after**; **G1 first, then G2**.
+
+**Scope (SPEC §11 M5)**
+- [ ] ◐ Burrow Mesa build (Turnip KGSL + Zink): `rootfs/debian/build-mesa-deb.sh`, Debian's Mesa 26.2.8-2 with `-Dfreedreno-kmds=msm,kgsl` → `+burrow1`. It is in the arm64 full image (`rootfs.yml`, cached). Burrow's own apt repository is still to do.
+- [ ] ⧗ G1 for Adreno. The app asks for G1 when the probe finds Adreno with KGSL (`BackendSelector`, `GpuTier`, Home → Graphics; `GpuTierTest` 2, `BackendSelectorTest`). `session-start` checks Zink on Turnip (cached) and falls back to S with a reason. `ci/plasma-proot-sim.sh` asks for G1 and checks the fallback. Device check: run 12.
+- [ ] G2 per SPIKE-8 (host-allocated AHBs, KWin on the GPU, direct `setBuffer`).
+- [ ] Tier microbenchmark and auto-selection.
+
+**Acceptance (SPEC §11)**
+- [ ] On the Tab S9, G2 meets the §7 G2 gate and the Tab S9 budget column.
+- [ ] `glmark2-es2-wayland` and `vkcube` run, with results recorded.
+- [ ] A 30-minute soak shows no corruption.
+
 ## M4–M11
 See SPEC §11. Add each milestone's acceptance criteria here as checklist items when the milestone starts.
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M5 run 12: G1, the desktop on the Adreno GPU (Tab S9)
+Needs a new image: the `rootfs-full-arm64` artifact of the `rootfs` run for this commit (Burrow's Mesa, mesa-utils, vulkan-tools, glmark2), installed with *Install image from file*, and `build/apk/burrow-m5-run12-debug.apk`.
+1. Report screen: expect `Graphics tier: G1 (Adreno through KGSL: …)`. Home → Graphics: leave it on *Automatic*.
+2. Start the desktop. In the Logs, find `desktop: graphics G1 asked` and the guest's line `burrow-session: graphics G1: zink Vulkan … (Turnip Adreno (TM) 740 …)`, or `graphics S (G1 not available: <reason>)`. Share the line either way.
+3. If G1 is used: does the desktop look right (panel, Kickoff, windows, no corruption), and does it feel faster or slower than before? In Konsole: `vulkaninfo --summary` (expect "Turnip Adreno (TM) 740"), `eglinfo -B | grep -i renderer`, then `glmark2-es2-wayland` (share the score) and `vkcube-wayland` (or `vkcube --wsi wayland`). Firefox: does `about:support` show WebRender on the GPU (Compositing: WebRender)?
+4. If KWin crashes or the screen is wrong: Home → Graphics → *Software*, start again (back to Tier S), and send the session log.
 
 ### M3 run 11: the desktop needs the phantom-process limit off (Tab S9, Pixel 9)
 1. Install `build/apk/burrow-m3-run11-debug.apk`. If the limit is already off, turn it back on first: `adb shell settings put global settings_enable_monitor_phantom_procs true` (or delete it: `adb shell settings delete global settings_enable_monitor_phantom_procs`).

@@ -79,6 +79,7 @@ object DesktopSession {
 
     fun guestEnv(
         shell: Shell, locale: Locale, timeZone: String, renderThreads: Int, keyboard: XkbKeyboard? = null,
+        tier: GpuTier = GpuTier.S,
     ): Map<String, String> = buildMap {
         put("XDG_RUNTIME_DIR", GUEST_RUNTIME_DIR)
         put("WAYLAND_DISPLAY", SOCKET_NAME)
@@ -87,6 +88,8 @@ object DesktopSession {
         put("LANG", posixLocale(locale))
         put("TZ", timeZone)
         put("LP_NUM_THREADS", renderThreads.coerceAtLeast(1).toString())
+        // session-start checks G1 (Zink on Turnip) and falls back to S itself (ADR-0014).
+        put("BURROW_GPU_TIER", tier.name)
         // session-start writes it into kxkbrc: nested KWin applies its own keymap (§6.8).
         keyboard?.takeIf { it.isValid() }?.let {
             put("BURROW_XKB_LAYOUT", it.layout)

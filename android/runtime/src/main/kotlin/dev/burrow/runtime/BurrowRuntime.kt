@@ -239,6 +239,10 @@ class BurrowRuntime private constructor(private val app: Context) {
             logs.append(LogSource.RUNTIME, "the installed image ${_image.value} has no Plasma session: install the full image (Home → Install image from file)")
             return@launchJob false to "no Plasma in the installed image"
         }
+        val tierPref = app.getSharedPreferences("burrow", 0).getString(GpuTier.PREF_KEY, GpuTier.PREF_DEFAULT)
+        val selection = _report.value?.selection
+        val tier = GpuTier.resolve(tierPref, selection?.graphicsTier)
+        val tierWhy = if (tierPref == null || tierPref == GpuTier.PREF_DEFAULT) "automatic: ${selection?.tierReason ?: "no probe yet"}" else "chosen on Home"
         refreshPhantomLimit()
         if (_phantomLimit.value == PhantomLimit.ON) {
             logs.append(LogSource.RUNTIME, "desktop: not started: Android's phantom-process limit is on and would kill Plasma's processes. Turn it off: ${PhantomLimit.ADB_COMMAND}")
@@ -265,8 +269,10 @@ class BurrowRuntime private constructor(private val app: Context) {
                     // llvmpipe threads: the big and mid cores (Appendix D).
                     cpu?.let { it.big + it.mid } ?: Runtime.getRuntime().availableProcessors(),
                     keyboard,
+                    tier,
                 )
                 logs.append(LogSource.RUNTIME, "desktop: phantom-process limit off")
+                logs.append(LogSource.RUNTIME, "desktop: graphics $tier asked ($tierWhy); the guest logs what it uses")
                 logs.append(LogSource.RUNTIME, "desktop: ${shell.key} shell, LANG=${env["LANG"]}, keyboard ${keyboard?.toString() ?: "none attached (Plasma's own)"}, ${env["LP_NUM_THREADS"]} render threads; proot starting at +${SystemClock.elapsedRealtime() - t0} ms")
                 val r = proot.exec(
                     if (diagnose) listOf("/bin/sh", "-c", DesktopSession.KWIN_DIAGNOSIS) else listOf(DesktopSession.SESSION_START, shell.key),

@@ -70,6 +70,22 @@ jobs:
         with:
           path: build/kwin-deb
           key: ${{ steps.kwin-cache.outputs.cache-primary-key }}
+      # Burrow's Mesa (Turnip over KGSL, ADR-0014): cached by its inputs like KWin.
+      - uses: actions/cache/restore@v4
+        id: mesa-cache
+        if: env.PROFILE == 'full'
+        with:
+          path: build/mesa-deb
+          key: mesa-deb-arm64-${{ hashFiles('rootfs/SNAPSHOT', 'rootfs/debian/build-mesa-deb.sh') }}
+      - name: Burrow Mesa (full profile)
+        if: env.PROFILE == 'full'
+        shell: bash
+        run: rootfs/debian/build-mesa-deb.sh --out build/mesa-deb | tee "$RUNNER_TEMP/mesa-debs"
+      - uses: actions/cache/save@v4
+        if: env.PROFILE == 'full' && steps.mesa-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/mesa-deb
+          key: ${{ steps.mesa-cache.outputs.cache-primary-key }}
       - name: Build (and sign when publishing)
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
@@ -79,6 +95,7 @@ jobs:
           if [ "$PROFILE" = full ]; then
             args+=(--deb out/guest/burrow-guest_*_arm64.deb)
             while read -r k; do args+=(--deb "$k"); done < "$RUNNER_TEMP/kwin-debs"
+            while read -r m; do args+=(--deb "$m"); done < "$RUNNER_TEMP/mesa-debs"
           fi
           if [ "$PUBLISH" = true ]; then
             [ -n "$MINISIGN_SECRET_KEY" ] || { echo "MINISIGN_SECRET_KEY secret is not set" >&2; exit 1; }

@@ -7,7 +7,8 @@
 # Usage: rootfs/build.sh [--arch arm64|amd64] [--profile base|full] [--snapshot TS]
 #                        [--version V] [--out DIR] [--sign SECRET_KEY_FILE] [--deb FILE.deb]...
 #   --deb: extra local packages installed last, in one dpkg run (burrow-guest from
-#          rootfs/debian/build-guest-deb.sh, Burrow's KWin from rootfs/debian/build-kwin-deb.sh);
+#          rootfs/debian/build-guest-deb.sh, Burrow's KWin from rootfs/debian/build-kwin-deb.sh,
+#          Burrow's Mesa from rootfs/debian/build-mesa-deb.sh);
 #          must lie inside the repository (the builder container mounts it).
 # The full profile takes Plasma 6.8 from the snapshot's experimental suite, pinned by
 # rootfs/apt/pin-plasma-6.8.sh; the pin stays in the image (ADR-0010).

@@ -1,10 +1,10 @@
 #!/bin/sh
 # Burrow session start (SPEC §6.9, Appendix D): runs as the guest user under proot (or in the
-# AVF VM). Sets the Tier S environment, clears state a killed session leaves behind, and runs
+# AVF VM). Sets the graphics tier's environment, clears state a killed session leaves behind, and runs
 # the Plasma shell under burrow-agent inside its own session bus.
 # Usage: session-start [desktop|mobile]   (default: $BURROW_SHELL, else desktop)
 # The host sets WAYLAND_DISPLAY (its compositor socket in $XDG_RUNTIME_DIR), BURROW_CONTROL,
-# LANG/TZ, LP_NUM_THREADS and, with a keyboard attached, BURROW_XKB_LAYOUT/_VARIANT;
+# LANG/TZ, LP_NUM_THREADS, BURROW_GPU_TIER (S or G1) and, with a keyboard attached, BURROW_XKB_LAYOUT/_VARIANT;
 # everything else has a default here.
 set -eu
 shell=${1:-${BURROW_SHELL:-desktop}}
@@ -14,13 +14,52 @@ mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-burrow-0}"
 export BURROW_CONTROL="${BURROW_CONTROL:-$XDG_RUNTIME_DIR/burrow/control.sock}"
-# Tier S: KWin composites on the CPU. Burrow's patched KWin (>= 6.8, ADR-0005) does it with
-# surfaceless GL on llvmpipe; stock KWin 6.7 with QPainter.
-if [ -e /usr/share/burrow/kwin-surfaceless ]; then
-  export BURROW_KWIN_SURFACELESS=1 GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"
-else
-  export KWIN_COMPOSE="${KWIN_COMPOSE:-Q}"
+# Graphics tier (SPEC §6.7), asked for by the host in BURROW_GPU_TIER (default S).
+# G1: KWin and GL apps on the GPU through Zink on Turnip, which drives Adreno through
+# Android's KGSL interface (Burrow's Mesa, ADR-0014). Client frames still reach the host as
+# wl_shm (Vulkan WSI in its CPU mode), and KWin reads its output back (ADR-0005 Stage A).
+# G1 is used only when Zink really runs on Turnip here; that check (eglinfo, ~1 s) runs once
+# per driver build and is cached. Otherwise Tier S, with the reason in the log.
+# S: KWin composites on the CPU, with surfaceless GL on llvmpipe (Burrow's KWin >= 6.8,
+# ADR-0005), or QPainter (stock KWin 6.7).
+g1_check() {
+  [ -e /usr/share/burrow/mesa-kgsl ] || { echo "Burrow's Mesa (Turnip over KGSL) is not installed"; return 1; }
+  [ -r /dev/kgsl-3d0 ] && [ -w /dev/kgsl-3d0 ] || { echo "/dev/kgsl-3d0 cannot be opened (no Adreno GPU, or not allowed)"; return 1; }
+  command -v eglinfo >/dev/null || { echo "eglinfo (mesa-utils) is missing"; return 1; }
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/burrow/g1-check"
+  key=$(stat -c %Y:%s /usr/lib/*/libvulkan_freedreno.so /usr/lib/*/libgallium-*.so 2>/dev/null | tr '\n' ' ')
+  if [ -r "$cache" ] && [ "$(head -1 "$cache")" = "$key" ]; then
+    if [ "$(sed -n 2p "$cache")" = fail ]; then sed -n 3p "$cache"; return 1; fi
+    sed -n 2p "$cache"; return 0
+  fi
+  renderer=$(GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless timeout 20 eglinfo -B 2>/dev/null |
+    grep -m1 -i "renderer:.*zink" | sed 's/^.*renderer: *//')
+  mkdir -p "${cache%/*}"
+  case "$renderer" in
+    *Turnip*|*Adreno*) printf '%s\n%s\n' "$key" "$renderer" > "$cache"; echo "$renderer" ;;
+    *) printf '%s\nfail\nZink does not run on Turnip (renderer: %s)\n' "$key" "${renderer:-none}" > "$cache"
+       sed -n 3p "$cache"; return 1 ;;
+  esac
+}
+tier=${BURROW_GPU_TIER:-S}
+if [ "$tier" = G1 ] && [ -e /usr/share/burrow/kwin-surfaceless ]; then
+  if why=$(g1_check); then
+    export BURROW_KWIN_SURFACELESS=1 GALLIUM_DRIVER=zink MESA_VK_WSI_DEBUG=sw
+    echo "burrow-session: graphics G1: $why" >&2
+  else
+    echo "burrow-session: graphics S (G1 not available: $why)" >&2; tier=S
+  fi
+elif [ "$tier" != S ]; then
+  echo "burrow-session: graphics S (tier $tier is not supported here)" >&2; tier=S
 fi
+if [ "$tier" = S ]; then
+  if [ -e /usr/share/burrow/kwin-surfaceless ]; then
+    export BURROW_KWIN_SURFACELESS=1 GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"
+  else
+    export KWIN_COMPOSE="${KWIN_COMPOSE:-Q}"
+  fi
+fi
+export BURROW_GPU_TIER=$tier
 export QT_QUICK_BACKEND="${QT_QUICK_BACKEND:-software}"
 export PLASMA_USE_QT_SCALING=1
 # rseq is blocked by Android's seccomp filter (SPIKE-2): without this, a trap per new thread.
