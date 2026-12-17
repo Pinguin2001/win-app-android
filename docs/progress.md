@@ -126,12 +126,13 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
   - Sim after both: SessionReady 4.5 s, panel 9.9 s (warm, on a different VM than the 3.6 s / 8.3 s above, so not comparable; the steady-state addition is three `grep`s).
 - [x] Device findings of runs 4–9 (sudo, CI setuid bits, keyboard layout, Firefox's seccomp sandbox) written up in [M3 device findings](spikes/M3-device-findings.md). **Run 7: sudo works; run 9: Firefox works with its content sandbox on** ([screenshot](spikes/evidence/m3/tab-s9-run9-firefox-sandbox-on.jpg); proot `0007`, `0008`, [ADR-0012](adr/0012-guest-seccomp-traps-go-to-the-guest.md)).
 - [x] Mobile shell on a device: the owner's report after run 4 (above) covers both shells on both devices.
-- [ ] ⧗ **Session outlives the display (SPEC §6.13, owner's choice "keep running, freeze after 5 min").** Back, Home or switching apps leave Plasma running with its notification; *Open desktop* (Home) or *Open* (notification) reattaches the same compositor at the current size. After 5 min hidden the guest is frozen; it thaws on return and before Stop logs out. Parts:
+- [x] **Session outlives the display (SPEC §6.13, owner's choice "keep running, freeze after 5 min").** Back, Home or switching apps leave Plasma running with its notification; *Open desktop* (Home) or *Open* (notification) reattaches the same compositor at the current size. After 5 min hidden the guest is frozen; it thaws on return and before Stop logs out. Parts:
   - `burrow-runtime::freeze` (stop proot, then `tgkill` SIGSTOP to every guest thread; thaw guests first, then proot, re-CONT stragglers), JNI `BurrowSession.freeze/thaw/guestProcessCount`; 5 Rust tests incl. a busy multithreaded process tree.
   - `ci/plasma-proot-sim.sh` step "freeze": **PASS**, "19 guest processes stopped, 0 CPU ticks in 3 s; thaw: 19 running again, the launcher toggles" (the first version, a process-directed SIGSTOP, left KWin's threads running under ptrace).
   - `SessionFreezer` (reconciler: freeze when running, hidden and the delay expired; `SessionFreezerTest` 6), `DesktopHost` (the compositor and its input ring live per process, stopped when the session ends), `DisplayActivity` reattach, `ChildProcesses` (proot's pid from `/proc`, as `Process.pid()` needs API 37.2; `ChildProcessesTest` 3).
-  - Device check: run 10 below.
-- [ ] Still open: process-count trims checked on the device (the count is now logged at SessionReady), phantom-process detection with its fix-it card (the onboarding adb card exists), KWin first-frame phase in the cold-start split.
+  - Device check: **Tab S9 run 10 works** (reattach, freeze after 5 min, thaw, Stop); Pixel 9 pending.
+- [x] Process count on the device: 17 guest processes at SessionReady, 15 at the freeze (Tab S9 run 10), under the 32 limit with the image's trims.
+- [ ] Still open: phantom-process detection with its fix-it card (the onboarding adb card exists), KWin first-frame phase in the cold-start split.
 - [ ] ◐ Plasma 6.8 + patched KWin `.debs` (overlays) ([ADR-0010](adr/0010-plasma-6.8-from-experimental.md)). **Owner's choice after run 3: skip the stock-6.7.4 device milestone.** Stock KWin 6.7.4 cannot run under Android's app SELinux policy (null udev monitor in `GpuManager`). Patch `0001` already tolerates that. Done so far:
   - `rootfs/apt/pin-plasma-6.8.sh`: experimental's 6.8.x binaries (119 for the desktop set) pinned over testing; Qt 6.11.2 and Frameworks 6.32 stay at testing (apt simulation in a testing container).
   - `rootfs/debian/build-kwin-deb.sh`: Debian's `kwin 4:6.8.4-1` + `patches/kwin` as `4:6.8.4-1+burrow1`; both patches apply to Debian's source.
@@ -162,6 +163,7 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 _(Manual steps for a human to run on hardware, with expected results.)_
 
 ### M3 run 10: the desktop keeps running in the background (Tab S9, Pixel 9)
+**Result** (owner, 2026-12-17, Tab S9): **works.** Back → `desktop: hidden`, Open desktop → `desktop: reattached at 2800x1752` (no new login; `top` kept running), `desktop: frozen after 5.0 min hidden (15 guest processes stopped)`, `desktop: thawed, the desktop is visible again (15 guest processes continued)` 5 min later, then Stop → logout, `SessionExited 0`, compositor stopped. SessionReady at +5.5 s; **17 guest processes at SessionReady** (Android's phantom limit is 32 across all apps). Pixel 9 not reported yet. ([log excerpt](spikes/evidence/m3/tab-s9-run10.txt))
 1. Install `build/apk/burrow-m3-run10-debug.apk` (same image). Start the desktop, open Konsole and run `top`.
 2. Press Back. Expected: Home shows **Open desktop** instead of Start desktop; the notification stays; Logs show `desktop: hidden; … freezes after 5.0 min`.
 3. Tap **Open desktop**. Expected: the same desktop comes back at once (no new login, `top` still running), Logs show `desktop: reattached at …`.

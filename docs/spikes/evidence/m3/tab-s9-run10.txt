@@ -1,0 +1,27 @@
+# Tab S9, run 10 APK (owner's session log, HOST and RUNTIME lines; GUEST lines omitted)
+1797513843238 HOST Burrow dev.burrow.desktop v1, native 0.1.0
+1797513845547 HOST compositor: 2800x1752 at scale 1.7083334, 120 Hz; touch: Tablet
+1797513845561 HOST keyboard layout: de
+1797513845598 RUNTIME exec strategy A (A works)
+1797513845621 RUNTIME desktop: phantom-process monitor default (on)
+1797513845621 RUNTIME desktop: desktop shell, LANG=en_US.UTF-8, keyboard de, 5 render threads; proot starting at +27 ms
+1797513845636 RUNTIME exec [direct, uid 1000]: /usr/lib/burrow/session-start desktop
+1797513845924 RUNTIME desktop: agent 0.1.0 connected at +330 ms
+1797513851063 RUNTIME desktop: SessionReady (plasmashell on the bus) at +5469 ms; agent start → ready 5149 ms
+1797513851067 RUNTIME desktop: 17 guest processes at SessionReady
+1797513875263 RUNTIME desktop: hidden; the session keeps running and freezes after 5.0 min
+1797513884084 HOST desktop: reattached at 2800x1752, scale 1.7083334
+1797513894879 RUNTIME desktop: hidden; the session keeps running and freezes after 5.0 min
+1797513930420 RUNTIME desktop: hidden; the session keeps running and freezes after 5.0 min
+1797513934731 HOST desktop: reattached at 2800x1752, scale 1.7083334
+1797513936878 RUNTIME desktop: hidden; the session keeps running and freezes after 5.0 min
+1797514236996 RUNTIME desktop: frozen after 5.0 min hidden (15 guest processes stopped)
+1797514538347 RUNTIME desktop: thawed, the desktop is visible again (15 guest processes continued)
+1797514545677 RUNTIME desktop: hidden; the session keeps running and freezes after 5.0 min
+1797514551936 RUNTIME desktop: hidden; the session keeps running and freezes after 5.0 min
+1797514553011 RUNTIME desktop: logging out
+1797514553021 GUEST burrow-agent: stop requested
+1797514554999 GUEST burrow-agent: session exited with 0
+1797514555011 RUNTIME exit 0 after 709374 ms
+1797514555020 RUNTIME desktop desktop: session ended: exit 0, SessionExited 0
+1797514555023 HOST desktop: session ended, compositor stopped
