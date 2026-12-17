@@ -4,7 +4,8 @@
 # the Plasma shell under burrow-agent inside its own session bus.
 # Usage: session-start [desktop|mobile]   (default: $BURROW_SHELL, else desktop)
 # The host sets WAYLAND_DISPLAY (its compositor socket in $XDG_RUNTIME_DIR), BURROW_CONTROL,
-# LANG/TZ and LP_NUM_THREADS; everything else has a default here.
+# LANG/TZ, LP_NUM_THREADS and, with a keyboard attached, BURROW_XKB_LAYOUT/_VARIANT;
+# everything else has a default here.
 set -eu
 shell=${1:-${BURROW_SHELL:-desktop}}
 
@@ -36,6 +37,18 @@ case "${LANG:-}" in
     fi ;;
   *) export LANG=C.UTF-8 ;;
 esac
+
+# Nested KWin applies its own keymap to the host's key codes, so Plasma's layout must be the
+# Android keyboard's (de, ...). Only the layout keys are set; other kxkbrc options stay.
+# kwriteconfig6 (a Qt program, slow to start under proot) only runs when something changed.
+kxkbrc="${XDG_CONFIG_HOME:-$HOME/.config}/kxkbrc"
+if [ -n "${BURROW_XKB_LAYOUT:-}" ] && command -v kwriteconfig6 >/dev/null && ! {
+     grep -qx "LayoutList=$BURROW_XKB_LAYOUT" "$kxkbrc" && grep -qx "Use=true" "$kxkbrc" &&
+     grep -qx "VariantList=${BURROW_XKB_VARIANT:-}" "$kxkbrc"; } 2>/dev/null; then
+  for kv in "Use true" "LayoutList $BURROW_XKB_LAYOUT" "VariantList ${BURROW_XKB_VARIANT:-}"; do
+    kwriteconfig6 --file kxkbrc --group Layout --key "${kv%% *}" "${kv#* }" || true
+  done
+fi
 
 # A killed session leaves QLockFiles whose PID a new session may reuse; QLockFile then waits
 # forever. Also stale Wayland/X sockets and locks from the last run.

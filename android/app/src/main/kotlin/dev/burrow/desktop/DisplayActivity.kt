@@ -174,7 +174,12 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         shell?.let {
             // The session runs in the foreground service so it outlives this window.
-            SessionService.start(this, SessionService.ACTION_DESKTOP, shell = it, diagnose = intent.getBooleanExtra(EXTRA_DIAGNOSE, false))
+            // Plasma's KWin applies its own keymap to the keys: it gets the layout of the
+            // attached keyboard (none attached: Plasma keeps its own setting).
+            SessionService.start(
+                this, SessionService.ACTION_DESKTOP, shell = it, diagnose = intent.getBooleanExtra(EXTRA_DIAGNOSE, false),
+                xkbLayout = keyboardLayout?.layout, xkbVariant = keyboardLayout?.variant,
+            )
             return true
         }
         val command = intent.getStringArrayExtra(EXTRA_COMMAND)?.toList() ?: listOf("weston-simple-shm")

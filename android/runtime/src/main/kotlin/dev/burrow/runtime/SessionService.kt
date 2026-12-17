@@ -38,6 +38,7 @@ class SessionService : LifecycleService() {
             ACTION_DESKTOP -> runtime.runDesktop(
                 intent.getStringExtra(EXTRA_SHELL)?.let { k -> Shell.entries.firstOrNull { it.key == k } } ?: Shell.DESKTOP,
                 diagnose = intent.getBooleanExtra(EXTRA_DIAGNOSE, false),
+                keyboard = intent.getStringExtra(EXTRA_XKB_LAYOUT)?.let { XkbKeyboard(it, intent.getStringExtra(EXTRA_XKB_VARIANT).orEmpty()) },
             )
             else -> false
         }
@@ -95,14 +96,21 @@ class SessionService : LifecycleService() {
         /** The Plasma session; extra [EXTRA_SHELL] = [Shell.key]. The compositor must already listen. */
         const val ACTION_DESKTOP = "dev.burrow.action.DESKTOP"
         const val EXTRA_SHELL = "shell"
+        /** The XKB layout and variant of the attached keyboard, for Plasma (optional). */
+        const val EXTRA_XKB_LAYOUT = "xkbLayout"
+        const val EXTRA_XKB_VARIANT = "xkbVariant"
         /** Debug: run the KWin diagnosis instead of the session. */
         const val EXTRA_DIAGNOSE = "diagnose"
         const val ACTION_STOP = "dev.burrow.action.STOP"
         private const val CHANNEL = "session"
         private const val NOTIFICATION_ID = 1
 
-        fun start(context: Context, action: String, data: android.net.Uri? = null, shell: Shell? = null, diagnose: Boolean = false) {
+        fun start(
+            context: Context, action: String, data: android.net.Uri? = null, shell: Shell? = null, diagnose: Boolean = false,
+            xkbLayout: String? = null, xkbVariant: String? = null,
+        ) {
             val intent = Intent(context, SessionService::class.java).setAction(action)
+            if (xkbLayout != null) intent.putExtra(EXTRA_XKB_LAYOUT, xkbLayout).putExtra(EXTRA_XKB_VARIANT, xkbVariant.orEmpty())
             if (diagnose) intent.putExtra(EXTRA_DIAGNOSE, true)
             if (shell != null) intent.putExtra(EXTRA_SHELL, shell.key)
             if (data != null) intent.setData(data).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

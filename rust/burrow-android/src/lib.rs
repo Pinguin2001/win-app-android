@@ -185,6 +185,8 @@ pub extern "system" fn Java_dev_burrow_jni_BurrowNative_installRootfs<'l>(
                 "symlinks": s.symlinks,
                 "hardLinks": s.hard_links,
                 "hardLinkCopies": s.hard_link_copies,
+                "setidFiles": s.setid_files,
+                "setidDropped": s.setid_dropped,
                 "skippedSpecial": s.skipped_special,
                 "bytes": s.bytes,
             });

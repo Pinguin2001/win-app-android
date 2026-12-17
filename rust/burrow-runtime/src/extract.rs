@@ -8,7 +8,10 @@
 //!   creates later.
 //! - ELF files become read-only (`0555` if executable, else `0444`), which is what Android 14+
 //!   expects of code an app maps executable, and what exec Strategy A relies on (§6.3).
-//! - Ownership is ignored (everything belongs to the app uid); setuid/setgid bits are dropped.
+//! - Ownership is ignored (everything belongs to the app uid). setuid/setgid bits are kept on
+//!   files: they give the app nothing outside proot, but proot's fake_id0 makes an exec of such
+//!   a file pretend root, which is how `sudo`, `su` and `passwd` work in the guest. A filesystem
+//!   that refuses them gets the file without them (counted in `setid_dropped`).
 //! - Device nodes and FIFOs are skipped: the guest gets the host's `/dev` through a bind.
 
 use std::fs::{self, File, OpenOptions};
@@ -54,6 +57,9 @@ pub struct ExtractStats {
     pub hard_link_copies: u64,
     pub skipped_special: u64,
     pub bytes: u64,
+    /// Files whose setuid/setgid bit was kept, and those the filesystem refused it for.
+    pub setid_files: u64,
+    pub setid_dropped: u64,
 }
 
 /// Counts the compressed bytes read, for a progress bar.
@@ -114,9 +120,10 @@ pub fn extract_tar(stream: impl Read, dest: &Path) -> Result<ExtractStats, Extra
         let target = dest.join(&rel);
         let header = entry.header();
         let raw_mode = header.mode().unwrap_or(0o644);
-        // setuid/setgid mean nothing to an app uid; the sticky bit is kept on directories
-        // (/tmp, /var/tmp) so the guest sees the modes it expects.
+        // The sticky bit is kept on directories (/tmp, /var/tmp) so the guest sees the modes it
+        // expects; setuid/setgid on files, for proot's setuid emulation.
         let mode = raw_mode & 0o777;
+        let setid = raw_mode & 0o6000;
         let mtime = header.mtime().unwrap_or(0);
         let kind = header.entry_type();
         ensure_parents(dest, &rel)?;
@@ -195,8 +202,17 @@ pub fn extract_tar(stream: impl Read, dest: &Path) -> Result<ExtractStats, Extra
             };
             out.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(mtime))
                 .map_err(io_err(&target))?;
-            out.set_permissions(fs::Permissions::from_mode(final_mode))
-                .map_err(io_err(&target))?;
+            if setid != 0
+                && out
+                    .set_permissions(fs::Permissions::from_mode(final_mode | setid))
+                    .is_ok()
+            {
+                stats.setid_files += 1;
+            } else {
+                stats.setid_dropped += u64::from(setid != 0);
+                out.set_permissions(fs::Permissions::from_mode(final_mode))
+                    .map_err(io_err(&target))?;
+            }
             stats.files += 1;
             stats.elf_files += u64::from(is_elf);
             stats.bytes += n as u64 + copied;
@@ -360,6 +376,8 @@ mod tests {
             ("./ro/file", F, 0o644, b"x"),
             ("./tmp/", D, 0o1777, b""),
             ("./usr/bin/su", F, 0o4755, b"#!/bin/sh\n"),
+            ("./usr/bin/sudo", F, 0o4755, elf),
+            ("./usr/bin/crontab", F, 0o2755, elf),
         ]);
         let d = tempfile::tempdir().unwrap();
         let s = extract_tar(&t[..], d.path()).unwrap();
@@ -371,7 +389,12 @@ mod tests {
         assert_eq!(mode("etc/shadow"), 0o640);
         assert_eq!(mode("ro"), 0o755, "read-only dirs stay writable by the app");
         assert_eq!(mode("tmp"), 0o1777, "sticky bit kept");
-        assert_eq!(mode("usr/bin/su"), 0o755, "setuid dropped");
+        // setuid/setgid stay, for proot's setuid emulation (sudo in the guest); ELF files stay
+        // read-only.
+        assert_eq!(mode("usr/bin/su"), 0o4755);
+        assert_eq!(mode("usr/bin/sudo"), 0o4555);
+        assert_eq!(mode("usr/bin/crontab"), 0o2555);
+        assert_eq!((s.setid_files, s.setid_dropped), (3, 0));
         assert_eq!(fs::read_link(p("bin")).unwrap(), PathBuf::from("usr/bin"));
         assert_eq!(
             fs::read_link(p("etc/abs")).unwrap(),
@@ -383,8 +406,8 @@ mod tests {
             fs::metadata(p("usr/bin/prog")).unwrap().mtime(),
             1_700_000_000
         );
-        assert_eq!(s.files, 6);
-        assert_eq!(s.elf_files, 2);
+        assert_eq!(s.files, 8);
+        assert_eq!(s.elf_files, 4);
         assert_eq!(s.symlinks, 2);
         assert_eq!(s.hard_links, 1);
         assert_eq!(s.skipped_special, 1);

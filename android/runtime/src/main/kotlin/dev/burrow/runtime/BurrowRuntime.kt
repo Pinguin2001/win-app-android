@@ -203,7 +203,7 @@ class BurrowRuntime private constructor(private val app: Context) {
      * compositor on [RuntimePaths.desktopSocket] (DisplayActivity starts it first) and the
      * full image. Runs until the session ends; [stop] asks it to log out first.
      */
-    fun runDesktop(shell: Shell, diagnose: Boolean = false) = launchJob(if (diagnose) "KWin diagnosis" else "desktop ${shell.key}") {
+    fun runDesktop(shell: Shell, diagnose: Boolean = false, keyboard: XkbKeyboard? = null) = launchJob(if (diagnose) "KWin diagnosis" else "desktop ${shell.key}") {
         val t0 = SystemClock.elapsedRealtime()
         val rootfs = paths.currentRootfs() ?: error("no image installed")
         if (!File(rootfs, DesktopSession.SESSION_START.removePrefix("/")).exists()) {
@@ -230,9 +230,10 @@ class BurrowRuntime private constructor(private val app: Context) {
                     shell, java.util.Locale.getDefault(), java.util.TimeZone.getDefault().id,
                     // llvmpipe threads: the big and mid cores (Appendix D).
                     cpu?.let { it.big + it.mid } ?: Runtime.getRuntime().availableProcessors(),
+                    keyboard,
                 )
                 logs.append(LogSource.RUNTIME, "desktop: phantom-process monitor ${phantomMonitor()}")
-                logs.append(LogSource.RUNTIME, "desktop: ${shell.key} shell, LANG=${env["LANG"]}, ${env["LP_NUM_THREADS"]} render threads; proot starting at +${SystemClock.elapsedRealtime() - t0} ms")
+                logs.append(LogSource.RUNTIME, "desktop: ${shell.key} shell, LANG=${env["LANG"]}, keyboard ${keyboard?.toString() ?: "none attached (Plasma's own)"}, ${env["LP_NUM_THREADS"]} render threads; proot starting at +${SystemClock.elapsedRealtime() - t0} ms")
                 val r = proot.exec(
                     if (diagnose) listOf("/bin/sh", "-c", DesktopSession.KWIN_DIAGNOSIS) else listOf(DesktopSession.SESSION_START, shell.key),
                     strategy, sigsysLog = BuildConfig.DEBUG,

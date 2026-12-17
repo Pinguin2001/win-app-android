@@ -74,15 +74,22 @@ object DesktopSession {
         '
     """.trimIndent()
 
-    fun guestEnv(shell: Shell, locale: Locale, timeZone: String, renderThreads: Int): Map<String, String> = mapOf(
-        "XDG_RUNTIME_DIR" to GUEST_RUNTIME_DIR,
-        "WAYLAND_DISPLAY" to SOCKET_NAME,
-        "BURROW_CONTROL" to "$GUEST_RUNTIME_DIR/burrow/control.sock",
-        "BURROW_SHELL" to shell.key,
-        "LANG" to posixLocale(locale),
-        "TZ" to timeZone,
-        "LP_NUM_THREADS" to renderThreads.coerceAtLeast(1).toString(),
-    )
+    fun guestEnv(
+        shell: Shell, locale: Locale, timeZone: String, renderThreads: Int, keyboard: XkbKeyboard? = null,
+    ): Map<String, String> = buildMap {
+        put("XDG_RUNTIME_DIR", GUEST_RUNTIME_DIR)
+        put("WAYLAND_DISPLAY", SOCKET_NAME)
+        put("BURROW_CONTROL", "$GUEST_RUNTIME_DIR/burrow/control.sock")
+        put("BURROW_SHELL", shell.key)
+        put("LANG", posixLocale(locale))
+        put("TZ", timeZone)
+        put("LP_NUM_THREADS", renderThreads.coerceAtLeast(1).toString())
+        // session-start writes it into kxkbrc: nested KWin applies its own keymap (§6.8).
+        keyboard?.takeIf { it.isValid() }?.let {
+            put("BURROW_XKB_LAYOUT", it.layout)
+            put("BURROW_XKB_VARIANT", it.variant)
+        }
+    }
 
     /** `de_DE.UTF-8` for German (Germany); `C.UTF-8` when Android gives no region. */
     fun posixLocale(locale: Locale): String {
@@ -96,5 +103,17 @@ object DesktopSession {
         append("# Written by Burrow from Android's active network; rewritten when it changes.\n")
         for (s in servers.distinct().take(3)) append("nameserver ").append(s).append('\n')
         searchDomains?.takeIf { it.isNotBlank() }?.let { append("search ").append(it.replace(',', ' ')).append('\n') }
+    }
+}
+
+/** The XKB layout of the attached keyboard (SPEC §6.8), handed to Plasma at session start. */
+data class XkbKeyboard(val layout: String, val variant: String = "") {
+    /** Plain XKB names only: they end up in a config file and on a command line. */
+    fun isValid(): Boolean = layout.matches(XKB_NAME) && (variant.isEmpty() || variant.matches(XKB_NAME))
+
+    override fun toString(): String = if (variant.isEmpty()) layout else "$layout($variant)"
+
+    private companion object {
+        val XKB_NAME = Regex("[a-z0-9_-]{1,32}")
     }
 }

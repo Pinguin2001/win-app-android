@@ -120,6 +120,10 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
 - [x] Fake `/proc` writer (`burrow-runtime::fakeproc`): `stat`, `loadavg`, `uptime`, `version`, `vmstat`. CPU counters come from the app's own processes (same uid), and the files are refreshed every 2 s by a thread. 6 tests.
 - [x] `ci/plasma-proot-sim.sh`: the M3 device path on desktop. The full amd64 image runs Plasma under proot with the Android filter, as uid 1000, with fake `/proc`, against devhost: **PASS** ([log](spikes/evidence/m3/plasma-proot-sim.txt), [Kickoff](spikes/evidence/m3/proot-sim-launcher.jpg)). SessionReady comes 4.0 s after proot start and the panel at 8.5 s; the launcher opens and logout is clean. Found and fixed on the way: proot had no translation for `creat(2)` after SIGSYS (x86_64 only), so ksmserver could not lock `~/.ICEauthority` (`patches/proot/0005`). `session-start` compiles the session's locale on first use (+1.5 s once).
 - [x] App: Home → *Plasma (M3)*: shell chips (Desktop by default, Mobile, Automatic; onboarding asks the same) and **Start desktop**. The display starts the compositor on `files/run/user/1000/burrow-0`, then the foreground service runs `session-start <shell>` under proot as uid 1000 (Appendix D environment: Android locale and time zone, `LP_NUM_THREADS` = big + mid cores) with fake `/proc` and the agent socket. `/etc/resolv.conf` follows the active network (`DnsWriter`). Logs show the cold-start phases (agent connected, SessionReady). Back or *Stop* asks the agent to log out, kills the session after 10 s, then stops the compositor. `DesktopSessionTest` (5); native `session.rs` (2) and `AgentLink::close` (1).
+- [x] Owner's report after run 4: the desktop works on the Tab S9 and the Pixel 9, desktop and mobile shell. Two image bugs fixed:
+  - **sudo** failed ("/etc/sudo.conf is owned by uid 1000"). The extractor now keeps setuid/setgid, and proot's fake_id0 makes sudo pretend root ([ADR-0011](adr/0011-keep-setuid-bits-for-sudo.md)). `extracts_files_links_and_modes`; `ci/plasma-proot-sim.sh` step "sudo": **PASS**. As an unprivileged host uid under the Android filter: `sudo id`, `sudo -u user id`, `sudo apt-get update` + install, no warnings.
+  - **Keyboard was en_US in Plasma.** Nested KWin applies its own keymap. The app now passes the attached keyboard's layout, and `session-start` writes it to `kxkbrc` (only when it changed: kwriteconfig6 is slow under proot). `keyboardLayoutGoesToTheGuestOnlyWhenValid`; sim step "keyboard" (`LayoutList=de`): **PASS**. Typing ä on the device is still to check (run 5).
+  - Sim after both: SessionReady 4.5 s, panel 9.9 s (warm, on a different VM than the 3.6 s / 8.3 s above, so not comparable; the steady-state addition is three `grep`s).
 - [ ] Still open: Mobile shell on a device, process-count trims checked on the device, phantom-process detection with its fix-it card (the onboarding adb card exists), KWin first-frame phase in the cold-start split, session outliving the display.
 - [ ] ◐ Plasma 6.8 + patched KWin `.debs` (overlays) ([ADR-0010](adr/0010-plasma-6.8-from-experimental.md)). **Owner's choice after run 3: skip the stock-6.7.4 device milestone.** Stock KWin 6.7.4 cannot run under Android's app SELinux policy (null udev monitor in `GpuManager`). Patch `0001` already tolerates that. Done so far:
   - `rootfs/apt/pin-plasma-6.8.sh`: experimental's 6.8.x binaries (119 for the desktop set) pinned over testing; Qt 6.11.2 and Frameworks 6.32 stay at testing (apt simulation in a testing container).
@@ -149,6 +153,14 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M3 run 5: sudo and the German layout (Tab S9, Pixel 9)
+**Run 4 result** (owner): Plasma 6.8 works on both devices, desktop and mobile shell; `sudo` failed and the layout was en_US.
+1. Download the `rootfs-full-arm64` artifact of the newest green `rootfs` run on this branch (the commit after this note). It has the new `session-start`.
+2. Install `build/apk/burrow-m3-run5-debug.apk`, then Home → **Install image from file** with the new zip. A reinstall is required: images extracted before run 5 have no setuid bits.
+3. Connect the keyboard *before* **Start desktop** (the layout is read at session start). Expected in the log: `desktop: … keyboard de, …`.
+4. In Konsole: type `äöüß` and `@` (AltGr+Q). Then `sudo id` (expected: `uid=0(root)`, no warnings) and `sudo apt update`.
+5. Share the log lines from step 3 and any `sudo:` output that is not the expected result.
 
 ### M3 run 4: Plasma 6.8 with Burrow's KWin (Tab S9)
 **Run 3 result** ([log](spikes/evidence/m3/tab-s9-run3.txt)): stock KWin 6.7.4 dereferences a null udev monitor, because Android denies apps the uevent netlink socket. The owner chose to move to Plasma 6.8 with our patched KWin ([ADR-0010](adr/0010-plasma-6.8-from-experimental.md)). Both desktop sims pass with that socket refused.

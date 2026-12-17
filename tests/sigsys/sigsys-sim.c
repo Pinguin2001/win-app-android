@@ -9,6 +9,9 @@
  * Like Android (SELinux denies untrusted apps the kobject-uevent netlink socket), creating
  * socket(AF_NETLINK, *, NETLINK_KOBJECT_UEVENT) fails with EACCES, so desktop runs catch guest
  * code that crashes without udev events (stock KWin 6.7.4 did, on the Tab S9).
+ * The audit netlink socket, which Android denies as well, is left alone: a seccomp error comes
+ * before proot sees the syscall, while on Android SELinux fails the real syscall and proot's
+ * fake_id0 turns that EACCES into EPROTONOSUPPORT for fake root (sudo and PAM need that).
  *
  * Usage: sigsys-sim <command> [args...]
  */

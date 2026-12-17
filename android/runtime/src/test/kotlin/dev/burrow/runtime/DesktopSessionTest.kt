@@ -32,6 +32,16 @@ class DesktopSessionTest {
         assertEquals("1", DesktopSession.guestEnv(Shell.MOBILE, Locale.US, "UTC", 0)["LP_NUM_THREADS"])
     }
 
+    @Test fun keyboardLayoutGoesToTheGuestOnlyWhenValid() {
+        val de = DesktopSession.guestEnv(Shell.DESKTOP, Locale.GERMANY, "UTC", 4, XkbKeyboard("de"))
+        assertEquals("de", de["BURROW_XKB_LAYOUT"])
+        assertEquals("", de["BURROW_XKB_VARIANT"])
+        val ch = DesktopSession.guestEnv(Shell.DESKTOP, Locale.GERMANY, "UTC", 4, XkbKeyboard("ch", "de_nodeadkeys"))
+        assertEquals("de_nodeadkeys", ch["BURROW_XKB_VARIANT"])
+        assertNull(DesktopSession.guestEnv(Shell.DESKTOP, Locale.US, "UTC", 4)["BURROW_XKB_LAYOUT"])
+        assertNull(DesktopSession.guestEnv(Shell.DESKTOP, Locale.US, "UTC", 4, XkbKeyboard("de; rm"))["BURROW_XKB_LAYOUT"])
+    }
+
     @Test fun posixLocaleNeedsLanguageAndRegion() {
         assertEquals("en_US.UTF-8", DesktopSession.posixLocale(Locale.US))
         assertEquals("C.UTF-8", DesktopSession.posixLocale(Locale.GERMAN))
