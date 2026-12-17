@@ -5,6 +5,8 @@
 //!   burrow-rt proot-cmd SPEC.json                  -> {"argv": [...], "env": {...}}
 //!   burrow-rt fake-proc DIR [SECONDS]              -> writes the fake /proc files (once, or
 //!                                                     every 2 s for SECONDS)
+//!   burrow-rt freeze|thaw|count PID                -> stops / continues / counts the processes
+//!                                                     under PID (a hidden session, SPEC §6.13)
 
 use burrow_runtime::{image, proot::ProotSpec};
 use std::path::Path;
@@ -29,8 +31,20 @@ fn main() {
             .and_then(|s| s.build().map_err(|e| e.to_string()))
             .and_then(|c| serde_json::to_string(&c).map_err(|e| e.to_string())),
         ["fake-proc", dir, rest @ ..] => fake_proc(dir, rest.first().copied()),
+        [verb @ ("freeze" | "thaw" | "count"), pid] => {
+            use burrow_runtime::freeze;
+            let proc_root = Path::new("/proc");
+            pid.parse::<i32>()
+                .map_err(|e| e.to_string())
+                .and_then(|pid| match *verb {
+                    "freeze" => freeze::freeze(proc_root, pid).map_err(|e| e.to_string()),
+                    "thaw" => freeze::thaw(proc_root, pid).map_err(|e| e.to_string()),
+                    _ => Ok(freeze::descendants(proc_root, pid).len()),
+                })
+                .map(|n| n.to_string())
+        }
         _ => {
-            Err("usage: burrow-rt install ARCHIVE IMAGES_DIR VERSION | proot-cmd SPEC.json | fake-proc DIR [SECONDS]".into())
+            Err("usage: burrow-rt install ARCHIVE IMAGES_DIR VERSION | proot-cmd SPEC.json | fake-proc DIR [SECONDS] | freeze|thaw|count PID".into())
         }
     };
     match result {

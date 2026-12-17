@@ -3,8 +3,8 @@
 # (with burrow-guest) runs Plasma under proot as the app starts it: ProotSpec JSON → proot,
 # guest user uid 1000 (--change-id), the Android-equivalent seccomp filter, the ART signal mask,
 # fake /proc files, and the app-private run directory as /run. It connects to burrow-devhost.
-# Checks: the agent's SessionReady, the panel drawn, a launcher click opening Kickoff, and a
-# logout through RequestStop. Prints the cold-start phases: proot start → KWin's first frame →
+# Checks: the agent's SessionReady, the panel drawn, a launcher click opening Kickoff, a freeze
+# and thaw of the session (SPEC §6.13), and a logout through RequestStop. Prints the cold-start phases: proot start → KWin's first frame →
 # SessionReady → panel. Fails if any guest process dies of SIGSYS.
 # Usage: ci/plasma-proot-sim.sh [FULL_AMD64_TARBALL]   (default: the newest under build/)
 # Needs what ci/compositor-sim.sh needs (docker to build the image the first time).
@@ -138,6 +138,45 @@ for _ in $(seq 40); do
 done
 python3 -c "import sys; sys.exit(0 if $changed > 0.3 else 1)" || fail "launcher did not open ($changed of its region changed)"
 echo "PASS  launcher opened ($changed of its region changed; $b/launcher.png)"
+
+# A hidden session is frozen and thawed (SPEC §6.13): proot and every guest process stop and
+# use no CPU; afterwards the desktop answers clicks and logs out.
+proot_pid="$(pgrep -P $guest_pid | head -1)"
+# The processes under proot: count, CPU ticks (utime + stime), how many are not stopped.
+cpu_ticks() {
+  python3 - "$proot_pid" <<'PY'
+import os, sys
+root = int(sys.argv[1]); kids = {}
+for d in os.listdir("/proc"):
+    if not d.isdigit(): continue
+    try: st = open(f"/proc/{d}/stat").read()
+    except OSError: continue
+    f = st[st.rfind(")") + 2:].split()
+    kids.setdefault(int(f[1]), []).append((int(d), f[0], int(f[11]) + int(f[12])))
+todo, n, ticks, running = [root], 0, 0, 0
+while todo:
+    for pid, state, t in kids.get(todo.pop(), []):
+        n += 1; ticks += t; running += state not in "tT"; todo.append(pid)
+print(n, ticks, running)
+PY
+}
+frozen="$("$rt" freeze "$proot_pid")" || fail "freeze"
+sleep 0.5; read -r n t1 running < <(cpu_ticks); sleep 3; read -r _ t2 _ < <(cpu_ticks)
+[ "$running" = 0 ] || fail "frozen: $running of $n guest processes still running"
+[ "$t1" = "$t2" ] || fail "frozen: guest CPU ticks went from $t1 to $t2"
+"$rt" thaw "$proot_pid" >/dev/null || fail "thaw"
+sleep 1; read -r n2 _ running2 < <(cpu_ticks)
+cmd "screenshot $b/thawed.png" >/dev/null
+cmd "motion 34 $((H-32))" >/dev/null; sleep 0.3
+cmd "button 272 1" >/dev/null; sleep 0.1; cmd "button 272 0" >/dev/null
+changed=0
+for _ in $(seq 40); do
+  sleep 0.5; cmd "screenshot $b/after-thaw.png" >/dev/null
+  changed="$(png_stats diff "$b/thawed.png" "$b/after-thaw.png" 8 $((H-560)) 660 $((H-60)))"
+  python3 -c "import sys; sys.exit(0 if $changed > 0.3 else 1)" && break
+done
+python3 -c "import sys; sys.exit(0 if $changed > 0.3 else 1)" || fail "no reaction to a click after the thaw ($changed changed)"
+echo "PASS  freeze: $frozen guest processes stopped, 0 CPU ticks in 3 s; thaw: $n2 running again, the launcher toggles"
 
 cmd agent-stop >/dev/null
 for _ in $(seq 100); do [ "$(agent exited)" != "-" ] && break; sleep 0.2; done

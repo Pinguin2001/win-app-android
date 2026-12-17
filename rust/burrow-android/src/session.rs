@@ -137,6 +137,40 @@ pub extern "system" fn Java_dev_burrow_jni_BurrowSession_fakeProcStart<'l>(
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// `BurrowSession.freeze(prootPid): Int` (SPEC §6.13): stops proot and every guest process
+/// under it; returns how many guest processes were stopped, or -1.
+// SAFETY: as above, for `BurrowSession.freeze(int)`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_burrow_jni_BurrowSession_freeze<'l>(
+    _unowned: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    pid: jint,
+) -> jint {
+    burrow_runtime::freeze::freeze(Path::new("/proc"), pid).map_or(-1, |n| n as jint)
+}
+
+/// `BurrowSession.thaw(prootPid): Int`: continues them; the count, or -1.
+// SAFETY: as above, for `BurrowSession.thaw(int)`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_burrow_jni_BurrowSession_thaw<'l>(
+    _unowned: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    pid: jint,
+) -> jint {
+    burrow_runtime::freeze::thaw(Path::new("/proc"), pid).map_or(-1, |n| n as jint)
+}
+
+/// `BurrowSession.guestProcessCount(prootPid): Int`: the processes under proot.
+// SAFETY: as above, for `BurrowSession.guestProcessCount(int)`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_burrow_jni_BurrowSession_guestProcessCount<'l>(
+    _unowned: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    pid: jint,
+) -> jint {
+    burrow_runtime::freeze::descendants(Path::new("/proc"), pid).len() as jint
+}
+
 /// `BurrowSession.close(handle)`.
 // SAFETY: as above, for `BurrowSession.close(long)`.
 #[unsafe(no_mangle)]
