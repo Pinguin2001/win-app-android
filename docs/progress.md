@@ -124,6 +124,7 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
   - **sudo** failed ("/etc/sudo.conf is owned by uid 1000"). Fix ([ADR-0011](adr/0011-keep-setuid-bits-for-sudo.md)): the installer records the image's setuid files in `setid.list`, and proot makes an exec of a listed file pretend root (`patches/proot/0006`). Run 5 showed that keeping the bits alone does not work on Android: `/usr/bin/sudo` was `0555` on the Tab S9. Tests: `install_writes_the_setid_list_beside_the_rootfs`, `setid_list_beside_the_rootfs_goes_to_proot`; the sim strips the bits like Android and still passes its sudo step, and fails with the device's message when the list is removed. `extracts_files_links_and_modes`; `ci/plasma-proot-sim.sh` step "sudo": **PASS**. As an unprivileged host uid under the Android filter: `sudo id`, `sudo -u user id`, `sudo apt-get update` + install, no warnings.
   - **Keyboard was en_US in Plasma.** Nested KWin applies its own keymap. The app now passes the attached keyboard's layout, and `session-start` writes it to `kxkbrc` (only when it changed: kwriteconfig6 is slow under proot). `keyboardLayoutGoesToTheGuestOnlyWhenValid`; sim step "keyboard" (`LayoutList=de`): **PASS**. Typing ä on the device is still to check (run 5).
   - Sim after both: SessionReady 4.5 s, panel 9.9 s (warm, on a different VM than the 3.6 s / 8.3 s above, so not comparable; the steady-state addition is three `grep`s).
+- [x] Device findings of runs 4–9 (sudo, CI setuid bits, keyboard layout, Firefox's seccomp sandbox) written up in [M3 device findings](spikes/M3-device-findings.md). **Run 7: sudo works; run 9: Firefox works with its content sandbox on** ([screenshot](spikes/evidence/m3/tab-s9-run9-firefox-sandbox-on.jpg); proot `0007`, `0008`, [ADR-0012](adr/0012-guest-seccomp-traps-go-to-the-guest.md)).
 - [ ] Still open: Mobile shell on a device, process-count trims checked on the device, phantom-process detection with its fix-it card (the onboarding adb card exists), KWin first-frame phase in the cold-start split, session outliving the display.
 - [ ] ◐ Plasma 6.8 + patched KWin `.debs` (overlays) ([ADR-0010](adr/0010-plasma-6.8-from-experimental.md)). **Owner's choice after run 3: skip the stock-6.7.4 device milestone.** Stock KWin 6.7.4 cannot run under Android's app SELinux policy (null udev monitor in `GpuManager`). Patch `0001` already tolerates that. Done so far:
   - `rootfs/apt/pin-plasma-6.8.sh`: experimental's 6.8.x binaries (119 for the desktop set) pinned over testing; Qt 6.11.2 and Frameworks 6.32 stay at testing (apt simulation in a testing container).
@@ -145,7 +146,7 @@ Owner's choices: KWin **6.7.4 first** (stock, from the snapshot), then 6.8 with 
 - [ ] ⧗ On both devices, the panel appears (cold-start time with the `burrow-bench` phase split). **Tab S9 run 1: no panel**: kwin_wayland dies ~0.4 s after start ([log](spikes/evidence/m3/tab-s9-run1.txt)). Run 2: `kwin_wayland` dies of SIGSEGV during Qt application setup ([log](spikes/evidence/m3/tab-s9-run2.txt)); Run 3 ([log](spikes/evidence/m3/tab-s9-run3.txt)): `pc` in `KWin::UdevMonitor::fd()` called from `GpuManager::GpuManager()` with a null monitor; Android denies apps the uevent netlink socket. Fixed by our KWin 6.8 (ADR-0010).
 - [ ] ⧗ Konsole, Dolphin, System Settings and an Xwayland app work.
 - [ ] ⧗ A scrolling Konsole goes onto an overlay layer; KWin steady CPU with overlays on and off.
-- [ ] ⧗ `apt install` of a new package works.
+- [x] `apt install` of a new package works. **Tab S9 run 7:** `sudo apt install sl firefox-esr` installed both from the snapshot mirror, and Firefox ran (run 9). Pixel 9: not checked separately (same image and proot).
 - [ ] ⧗ Stop, restart and app-kill recovery work.
 
 ## M4–M11
@@ -155,6 +156,7 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 _(Manual steps for a human to run on hardware, with expected results.)_
 
 ### M3 run 9: Firefox tabs with the sandbox on (Tab S9, Pixel 9)
+**Result** (owner, 2026-12-17): **works.** Firefox ESR 153.8 loads mozilla.org with its content sandbox on; no `exited on signal` lines ([screenshot](spikes/evidence/m3/tab-s9-run9-firefox-sandbox-on.jpg)).
 **Run 8 result** (owner): with `MOZ_DISABLE_CONTENT_SANDBOX=1` Firefox works; with the sandbox, content processes `exited on signal 31`. Cause: each new thread's `set_robust_list` (trapped by Android, with all signals blocked) makes the kernel reset Firefox's SIGSYS handler; reproduced on desktop with `tests/sigsys/guest-filter.c`. Fixed in proot (`patches/proot/0008`, [ADR-0012](adr/0012-guest-seccomp-traps-go-to-the-guest.md), owner's choice over turning the sandbox off).
 1. Install `build/apk/burrow-m3-run9-debug.apk` (same image).
 2. Start the desktop, run `firefox-esr` from Konsole (without the variable) and load a few sites.
