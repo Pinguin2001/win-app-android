@@ -156,7 +156,7 @@ _(Manual steps for a human to run on hardware, with expected results.)_
 
 ### M3 run 5: sudo and the German layout (Tab S9, Pixel 9)
 **Run 4 result** (owner): Plasma 6.8 works on both devices, desktop and mobile shell; `sudo` failed and the layout was en_US.
-1. Download the `rootfs-full-arm64` artifact of the newest green `rootfs` run on this branch (the commit after this note). It has the new `session-start`.
+1. Download the `rootfs-full-arm64` artifact of [rootfs run 50015322947](https://github.com/Pinguin2001/win-app-android/actions/runs/50015322947) (SHA-256 of the tarball `19f819b9…410ef9`, until 2026-12-24). It has the new `session-start`.
 2. Install `build/apk/burrow-m3-run5-debug.apk`, then Home → **Install image from file** with the new zip. A reinstall is required: images extracted before run 5 have no setuid bits.
 3. Connect the keyboard *before* **Start desktop** (the layout is read at session start). Expected in the log: `desktop: … keyboard de, …`.
 4. In Konsole: type `äöüß` and `@` (AltGr+Q). Then `sudo id` (expected: `uid=0(root)`, no warnings) and `sudo apt update`.
