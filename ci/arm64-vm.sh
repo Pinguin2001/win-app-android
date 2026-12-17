@@ -64,7 +64,7 @@ rm -rf "$b/img"
 (cd "$root/rust" && cargo run -q --release --example burrow-rt -p burrow-runtime -- \
   install "$root/build/test-rootfs/test-rootfs-arm64.tar.zst" "$b/img" vm >/dev/null)
 r="$b/img/vm/rootfs"; mkdir -p "$r/vm"
-for t in sigsys-sim sigsys-probe art-sigmask guest-filter; do $cc -static -O2 -I"$b" -o "$r/vm/$t" "$root/tests/sigsys/$t.c"; done
+for t in sigsys-sim sigsys-probe art-sigmask guest-filter; do $cc -static -O2 -pthread -I"$b" -o "$r/vm/$t" "$root/tests/sigsys/$t.c"; done
 cp "$b/proot/src/proot" "$b/proot/src/loader/loader" "$r/vm/"
 cat > "$r/init" <<'EOF'
 #!/bin/sh

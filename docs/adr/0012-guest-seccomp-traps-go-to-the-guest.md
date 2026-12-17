@@ -18,18 +18,32 @@ data 0; Firefox and Chromium put a nonzero trap id there. proot (`patches/proot/
 SIGSYS with nonzero data to the guest unchanged and keeps handling data-0 traps as before.
 The Firefox content sandbox stays on.
 
+## Decision, part 2 (run 8)
+With 0007 alone, Firefox's content processes died of SIGSYS (signal 31) on the Tab S9. Cause:
+glibc's `start_thread()` calls `set_robust_list(2)`, which Android's arm64 filter traps, while
+the new thread still blocks every signal. A seccomp SIGSYS is a forced signal, and a forced
+signal that arrives blocked makes the kernel reset the process's action to `SIG_DFL`
+(`force_sig_info_to_task()`). proot handles that trap, but the guest's handler is gone, so the
+next trap of the guest's own filter kills the process. Every program that handles its own
+SIGSYS and creates threads is affected (Firefox, Chromium-based browsers). The owner chose to
+fix it in proot rather than turn the browser sandbox off.
+
+proot (`patches/proot/0008`) records each process's SIGSYS action. Its seccomp filter traces
+`rt_sigaction(2)` only when the signal is SIGSYS (an argument check in the BPF program). The
+record is shared like the handlers (`CLONE_SIGHAND`) and dropped at `execve(2)`. When a guest
+filter's SIGSYS reaches its signal-delivery-stop and `/proc/<pid>/status` shows SIGSYS no
+longer caught, proot suppresses it and runs `rt_sigaction(SIGSYS, <recorded>)` in the tracee
+in place of the trapped syscall. It then rewinds the tracee onto its syscall instruction with
+the original registers, so the syscall traps again and reaches the restored handler.
+
 ## Consequences
-- Firefox tabs work in the x86_64 simulation without the Android filter, and the content
-  processes no longer crash with it. `tests/sigsys/guest-filter.c` (in `ci/sigsys-sim.sh` and
-  `ci/arm64-vm.sh`) checks that a guest filter's traps reach the guest's handler; it fails
-  without the patch.
-- No cost on the hot path: one extra comparison on a SIGSYS stop.
-- Remaining case, x86_64 simulation only: if the guest's SIGSYS handler runs without
-  `SA_NODEFER` (Firefox's does) and issues a syscall that Android's filter also traps, that
-  nested SIGSYS arrives while SIGSYS is blocked. The kernel then resets the guest's SIGSYS
-  handler to `SIG_DFL`, and the next guest trap kills the process. In the x86_64 simulation
-  Firefox's handler issues `newfstatat` and `sched_getaffinity`, which Android traps on
-  x86_64, so a Firefox content process still dies there (signal 31). Android's arm64 filter
-  traps only privileged syscalls (`setuid` family, `mount`, `chroot`, `reboot`, …), which these
-  handlers do not issue. Fixing the nested case would mean tracing every `rt_sigaction` to force
-  `SA_NODEFER` on SIGSYS handlers. That cost is not justified unless a device shows the case.
+- Firefox renders pages with its content sandbox on in the x86_64 simulation, under the
+  Android filter (`docs/spikes/evidence/m3/firefox-proot-sim.txt`).
+- `tests/sigsys/guest-filter.c` (in `ci/sigsys-sim.sh` and `ci/arm64-vm.sh`) checks that a
+  guest filter's traps reach the guest's handler, also after the program created threads. It
+  fails without 0007 (traps swallowed) and without 0008 (signal 31).
+- Cost: one comparison per SIGSYS stop. The BPF filter runs one more comparison per untraced
+  syscall. `rt_sigaction(SIGSYS)` stops, which programs make once or twice. One
+  `/proc/<pid>/status` read per guest-filter trap, only in processes that installed a SIGSYS
+  handler. Plasma, which installs none, is unaffected (plasma-proot-sim timings unchanged).
+- 32-bit guests (arm32 on arm64) are not repaired: their kernel `sigaction` layout differs.

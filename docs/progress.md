@@ -154,6 +154,12 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
 
+### M3 run 9: Firefox tabs with the sandbox on (Tab S9, Pixel 9)
+**Run 8 result** (owner): with `MOZ_DISABLE_CONTENT_SANDBOX=1` Firefox works; with the sandbox, content processes `exited on signal 31`. Cause: each new thread's `set_robust_list` (trapped by Android, with all signals blocked) makes the kernel reset Firefox's SIGSYS handler; reproduced on desktop with `tests/sigsys/guest-filter.c`. Fixed in proot (`patches/proot/0008`, [ADR-0012](adr/0012-guest-seccomp-traps-go-to-the-guest.md), owner's choice over turning the sandbox off).
+1. Install `build/apk/burrow-m3-run9-debug.apk` (same image).
+2. Start the desktop, run `firefox-esr` from Konsole (without the variable) and load a few sites.
+3. Expected: no `exited on signal` lines, tabs load. Share any `exited on signal N` lines and the session log if not.
+
 ### M3 run 8: Firefox tabs (Tab S9, Pixel 9)
 **Run 7 result** (owner): **sudo works** with the rebuilt image (`sudo apt install sl firefox-esr` succeeded). Firefox's tabs crashed in a loop ("Gah. Your tab just crashed"; content processes `exited on signal 11`). Cause: proot handled the SIGSYS of Firefox's own seccomp sandbox as if Android had trapped the syscall ([ADR-0012](adr/0012-guest-seccomp-traps-go-to-the-guest.md), `patches/proot/0007`).
 1. Install `build/apk/burrow-m3-run8-debug.apk` (keep the run 7 image; no reinstall needed).

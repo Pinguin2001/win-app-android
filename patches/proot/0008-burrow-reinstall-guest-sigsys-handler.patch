@@ -1,0 +1,505 @@
+From 6d829ca9f0f016f1b609fdb18826bd358fe03553 Mon Sep 17 00:00:00 2001
+From: burrow <burrow@localhost>
+Date: Thu, 17 Dec 2026 11:25:46 +0000
+Subject: [PATCH] burrow: re-install a guest's SIGSYS handler the kernel reset
+
+A guest that handles the SIGSYS of its own seccomp filter (Firefox's
+content sandbox, see the previous patch) lost its handler as soon as it
+created a thread: glibc's start_thread() calls set_robust_list(2),
+which Android's app filter traps, while the new thread still blocks
+every signal. A seccomp SIGSYS is forced, and a forced signal that
+arrives blocked makes the kernel reset the process's action to SIG_DFL
+(force_sig_info_to_task()). PRoot handled that trap, but the next trap
+of the guest's own filter killed the process with SIGSYS: on the Tab
+S9, Firefox's content processes "exited on signal 31" in a loop. The
+same happens to a SIGSYS handler without SA_NODEFER that issues a
+syscall Android traps.
+
+PRoot now records each process's SIGSYS action: its seccomp filter
+traces rt_sigaction(2) when the signal is SIGSYS (an argument check in
+the filter, so other signals cost nothing), and the action is shared
+like the signal handlers themselves (CLONE_SIGHAND) and dropped at
+execve(2). When a SIGSYS of the guest's filter reaches its
+signal-delivery-stop while /proc says SIGSYS is no longer caught, PRoot
+suppresses it, runs rt_sigaction(SIGSYS, <recorded>) in the tracee in
+place of the trapped syscall, and then rewinds the tracee onto its
+syscall instruction with its original registers: the syscall traps
+again and reaches the restored handler.
+
+Caveats: only 64-bit tracees are handled (the kernel sigaction layout
+is the same on x86_64 and arm64). /proc/<pid>/status is read once per
+guest trap in processes that installed a SIGSYS handler.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/GNUmakefile                     |   1 +
+ src/execve/exit.c                   |   9 ++
+ src/syscall/burrow_sigsys_handler.c | 186 ++++++++++++++++++++++++++++
+ src/syscall/burrow_sigsys_handler.h |  26 ++++
+ src/syscall/seccomp.c               |  23 +++-
+ src/syscall/syscall.c               |   4 +
+ src/tracee/event.c                  |  10 +-
+ src/tracee/seccomp.c                |   1 +
+ src/tracee/tracee.c                 |  14 ++-
+ src/tracee/tracee.h                 |   8 ++
+ 10 files changed, 276 insertions(+), 6 deletions(-)
+ create mode 100644 src/syscall/burrow_sigsys_handler.c
+ create mode 100644 src/syscall/burrow_sigsys_handler.h
+
+diff --git a/src/GNUmakefile b/src/GNUmakefile
+index fb2da6f..a001bec 100644
+--- a/src/GNUmakefile
++++ b/src/GNUmakefile
+@@ -45,6 +45,7 @@ OBJECTS += \
+ 	syscall/chain.o		\
+ 	syscall/enter.o		\
+ 	syscall/burrow_exec_memfd.o \
++	syscall/burrow_sigsys_handler.o \
+ 	syscall/exit.o		\
+ 	syscall/sysnum.o	\
+ 	syscall/socket.o	\
+diff --git a/src/execve/exit.c b/src/execve/exit.c
+index abda953..dd33a3d 100644
+--- a/src/execve/exit.c
++++ b/src/execve/exit.c
+@@ -31,6 +31,7 @@
+ #include <errno.h>      /* E*, */
+ 
+ #include "execve/execve.h"
++#include "syscall/burrow_sigsys_handler.h"
+ #include "execve/elf.h"
+ #include "loader/script.h"
+ #include "tracee/reg.h"
+@@ -502,6 +503,14 @@ void translate_execve_exit(Tracee *tracee)
+ 		talloc_set_name_const(tracee->exe, "$exe");
+ 	}
+ 
++	/* Burrow: execve(2) resets caught signals to SIG_DFL and the
++	 * process no longer shares its handlers.  */
++	if (tracee->burrow_sigsys != NULL)
++		talloc_unlink(tracee, tracee->burrow_sigsys);
++	tracee->burrow_sigsys = talloc_zero(tracee, BurrowSigsysAction);
++	if (tracee->burrow_sigsys == NULL)
++		note(tracee, ERROR, INTERNAL, "can't alloc the SIGSYS record after execve");
++
+ 	/* New processes have no heap.  */
+ 	if (talloc_reference_count(tracee->heap) >= 1) {
+ 		talloc_unlink(tracee, tracee->heap);
+diff --git a/src/syscall/burrow_sigsys_handler.c b/src/syscall/burrow_sigsys_handler.c
+new file mode 100644
+index 0000000..e91b0c6
+--- /dev/null
++++ b/src/syscall/burrow_sigsys_handler.c
+@@ -0,0 +1,186 @@
++/* -*- c-set-style: "K&R"; c-basic-offset: 8 -*-
++ *
++ * Burrow: keep a guest's own SIGSYS handler alive under Android's
++ * seccomp filter.
++ *
++ * Firefox's and Chromium's sandboxes install a seccomp filter that traps
++ * syscalls with SIGSYS and handle the signal themselves (see
++ * patches/proot/0007).  Android's app filter traps other syscalls, and
++ * some of those are made while the thread blocks every signal: glibc's
++ * start_thread() calls set_robust_list(2) -- trapped on arm64 -- before
++ * it restores the new thread's signal mask.  A seccomp SIGSYS is forced:
++ * when it arrives blocked the kernel resets the process's SIGSYS action
++ * to SIG_DFL (force_sig_info_to_task()).  PRoot then handles the trap,
++ * but the guest's handler is gone, and the next trap of the guest's own
++ * filter kills the process with SIGSYS.
++ *
++ * So PRoot records each process's SIGSYS action (its seccomp filter
++ * traces rt_sigaction(2) only for SIGSYS), and when a SIGSYS of the
++ * guest's filter is about to be delivered while that action was reset,
++ * it re-installs the action with an rt_sigaction(2) run in the tracee in
++ * place of the trapped syscall, then makes the guest issue that syscall
++ * again: it traps again and now reaches the guest's handler.
++ */
++
++#include <inttypes.h>  /* PRIu64, */
++#include <signal.h>    /* SIGSYS, */
++#include <stdio.h>     /* fopen(3), */
++#include <stdlib.h>    /* strtoull(3), */
++#include <string.h>    /* memcpy(3), */
++
++#include "syscall/burrow_sigsys_handler.h"
++#include "syscall/sysnum.h"
++#include "tracee/abi.h"
++#include "tracee/mem.h"
++#include "tracee/reg.h"
++#include "tracee/seccomp.h"
++#include "cli/note.h"
++
++/**
++ * Remember the SIGSYS action @tracee is setting, if any, until its exit
++ * stage tells whether it was set.
++ */
++void burrow_sigsys_enter(Tracee *tracee)
++{
++	tracee->burrow_sigsys_pending = false;
++
++	if (get_sysnum(tracee, ORIGINAL) != PR_rt_sigaction
++	    || peek_reg(tracee, ORIGINAL, SYSARG_1) != SIGSYS
++	    || peek_reg(tracee, ORIGINAL, SYSARG_2) == 0
++	    || peek_reg(tracee, ORIGINAL, SYSARG_4) != 8
++	    || is_32on64_mode(tracee)
++	    || tracee->burrow_sigsys == NULL)
++		return;
++
++	if (read_data(tracee, tracee->burrow_sigsys_act, peek_reg(tracee, ORIGINAL, SYSARG_2),
++		      BURROW_KSIGACTION_SIZE) < 0)
++		return;
++
++	tracee->burrow_sigsys_pending = true;
++}
++
++/**
++ * Record the SIGSYS action remembered by burrow_sigsys_enter() if the
++ * kernel accepted it.
++ */
++void burrow_sigsys_exit(Tracee *tracee)
++{
++	word_t handler;
++
++	if (!tracee->burrow_sigsys_pending)
++		return;
++	tracee->burrow_sigsys_pending = false;
++
++	if ((long) peek_reg(tracee, CURRENT, SYSARG_RESULT) != 0)
++		return;
++
++	memcpy(&handler, tracee->burrow_sigsys_act, sizeof(handler));
++	memcpy(tracee->burrow_sigsys->act, tracee->burrow_sigsys_act, BURROW_KSIGACTION_SIZE);
++	/* Neither SIG_DFL (0) nor SIG_IGN (1): the kernel never resets those
++	 * to anything that matters here.  */
++	tracee->burrow_sigsys->has_handler = handler > 1;
++
++	VERBOSE(tracee, 2, "vpid %" PRIu64 ": SIGSYS action recorded (handler %s)",
++		tracee->vpid, tracee->burrow_sigsys->has_handler ? "set" : "default");
++}
++
++/**
++ * Is SIGSYS caught by a handler in the process of @tracee, according
++ * to /proc?  Unreadable means yes: then nothing is repaired.
++ */
++static bool sigsys_caught(const Tracee *tracee)
++{
++	char path[64];
++	char *line = NULL;
++	size_t size = 0;
++	bool caught = true;
++	FILE *file;
++
++	snprintf(path, sizeof(path), "/proc/%d/status", tracee->pid);
++	file = fopen(path, "re");
++	if (file == NULL)
++		return true;
++
++	while (getline(&line, &size, file) > 0) {
++		if (strncmp(line, "SigCgt:", 7) == 0) {
++			unsigned long long mask = strtoull(line + 7, NULL, 16);
++			caught = (mask & (1ULL << (SIGSYS - 1))) != 0;
++			break;
++		}
++	}
++
++	free(line);
++	fclose(file);
++	return caught;
++}
++
++/**
++ * Called at the signal-delivery-stop of a SIGSYS raised by a seccomp
++ * filter of the guest.  If the guest's SIGSYS handler was reset by the
++ * kernel (see above), re-install it and make the guest issue its
++ * syscall again, then return true: the signal must be suppressed.
++ * Otherwise return false: the signal is delivered as it is.
++ */
++bool burrow_sigsys_repair(Tracee *tracee)
++{
++	BurrowSigsysAction *action = tracee->burrow_sigsys;
++	word_t address;
++
++	if (action == NULL || !action->has_handler || is_32on64_mode(tracee)
++	    || !IS_IN_SYSENTER(tracee) || sigsys_caught(tracee))
++		return false;
++
++	if (fetch_regs(tracee) < 0)
++		return false;
++
++	tracee->restore_original_regs = false;
++	save_current_regs(tracee, ORIGINAL_SECCOMP_REWRITE);
++
++	/* See handle_seccomp_event().  */
++#if defined(ARCH_X86_64)
++	tracee->_regs[CURRENT].orig_rax = tracee->_regs[CURRENT].rax;
++#endif
++
++	/* So alloc_mem() keeps clear of the red zone.  */
++	memcpy(&tracee->_regs[ORIGINAL], &tracee->_regs[CURRENT], sizeof(tracee->_regs[CURRENT]));
++
++	address = alloc_mem(tracee, BURROW_KSIGACTION_SIZE);
++	if (address == 0 || write_data(tracee, address, action->act, BURROW_KSIGACTION_SIZE) < 0) {
++		memcpy(&tracee->_regs[CURRENT], &tracee->_regs[ORIGINAL_SECCOMP_REWRITE],
++		       sizeof(tracee->_regs[CURRENT]));
++		return false;
++	}
++
++	set_sysnum(tracee, PR_rt_sigaction);
++	poke_reg(tracee, SYSARG_1, SIGSYS);
++	poke_reg(tracee, SYSARG_2, address);
++	poke_reg(tracee, SYSARG_3, 0);
++	poke_reg(tracee, SYSARG_4, 8);
++
++	VERBOSE(tracee, 1, "vpid %" PRIu64 ": the guest's SIGSYS handler was reset, re-installing it",
++		tracee->vpid);
++
++	tracee->burrow_sigsys_reissue = true;
++	restart_syscall_after_seccomp(tracee);
++	return true;
++}
++
++/**
++ * At the exit stage of the rt_sigaction(2) run by burrow_sigsys_repair():
++ * give the tracee back the registers of its trapped syscall, with the
++ * instruction pointer on the syscall instruction, so it issues it again.
++ */
++void burrow_sigsys_reissue(Tracee *tracee)
++{
++	word_t instr_pointer;
++
++	if (!tracee->burrow_sigsys_reissue)
++		return;
++	tracee->burrow_sigsys_reissue = false;
++
++	instr_pointer = peek_reg(tracee, ORIGINAL_SECCOMP_REWRITE, INSTR_POINTER);
++	memcpy(&tracee->_regs[CURRENT], &tracee->_regs[ORIGINAL_SECCOMP_REWRITE],
++	       sizeof(tracee->_regs[CURRENT]));
++	poke_reg(tracee, INSTR_POINTER, instr_pointer - get_systrap_size(tracee));
++	tracee->_regs_were_changed = true;
++}
+diff --git a/src/syscall/burrow_sigsys_handler.h b/src/syscall/burrow_sigsys_handler.h
+new file mode 100644
+index 0000000..ae6e353
+--- /dev/null
++++ b/src/syscall/burrow_sigsys_handler.h
+@@ -0,0 +1,26 @@
++/* Burrow: keep a guest's own SIGSYS handler alive under Android's seccomp filter. */
++#ifndef BURROW_SIGSYS_HANDLER_H
++#define BURROW_SIGSYS_HANDLER_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#include "tracee/tracee.h"
++
++/* The kernel's struct sigaction for 64-bit ABIs (x86_64, arm64): handler,
++ * flags, restorer, 8-byte mask.  */
++#define BURROW_KSIGACTION_SIZE 32
++
++/* The last SIGSYS action a process set, shared by the tracees that share
++ * their signal handlers (CLONE_SIGHAND), see new_child().  */
++typedef struct BurrowSigsysAction {
++	bool has_handler;
++	uint8_t act[BURROW_KSIGACTION_SIZE];
++} BurrowSigsysAction;
++
++extern void burrow_sigsys_enter(Tracee *tracee);
++extern void burrow_sigsys_exit(Tracee *tracee);
++extern bool burrow_sigsys_repair(Tracee *tracee);
++extern void burrow_sigsys_reissue(Tracee *tracee);
++
++#endif /* BURROW_SIGSYS_HANDLER_H */
+diff --git a/src/syscall/seccomp.c b/src/syscall/seccomp.c
+index af0279e..e017056 100644
+--- a/src/syscall/seccomp.c
++++ b/src/syscall/seccomp.c
+@@ -38,6 +38,7 @@
+ #include <stddef.h>        /* offsetof(3), */
+ #include <stdint.h>        /* uint*_t, UINT*_MAX, */
+ #include <assert.h>        /* assert(3), */
++#include <signal.h>        /* SIGSYS, */
+ 
+ #include "syscall/seccomp.h"
+ #include "tracee/tracee.h"
+@@ -127,15 +128,27 @@ static int add_trace_syscall(struct sock_fprog *program, word_t syscall, int fla
+  * sanity check.  This function returns -errno if an error occurred,
+  * otherwise 0.
+  */
+-static int end_arch_section(struct sock_fprog *program, size_t nb_traced_syscalls)
++static int end_arch_section(struct sock_fprog *program, size_t nb_traced_syscalls,
++			    word_t rt_sigaction)
+ {
+ 	int status;
+ 
+-	#define LENGTH_END_SECTION 1
++	/* Burrow: trace rt_sigaction(2) for SIGSYS only, see
++	 * syscall/burrow_sigsys_handler.c.  The accumulator still holds
++	 * the syscall number here.  */
++	#define LENGTH_END_SECTION 5
+ 	struct sock_filter statements[LENGTH_END_SECTION] = {
++		BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, rt_sigaction, 0, 3),
++		BPF_STMT(BPF_LD + BPF_W + BPF_ABS, offsetof(struct seccomp_data, args[0])),
++		BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, SIGSYS, 0, 1),
++		BPF_STMT(BPF_RET + BPF_K, SECCOMP_RET_TRACE + FILTER_SYSEXIT),
+ 		BPF_STMT(BPF_RET + BPF_K, SECCOMP_RET_ALLOW)
+ 	};
+ 
++	/* No such syscall in this ABI.  */
++	if (rt_sigaction == SYSCALL_AVOIDER || rt_sigaction > UINT32_MAX)
++		statements[0] = (struct sock_filter) BPF_STMT(BPF_JMP + BPF_JA + BPF_K, 3);
++
+ 	DEBUG_FILTER("FILTER:     allow\n");
+ 
+ 	status = add_statements(program, LENGTH_END_SECTION, statements);
+@@ -299,7 +312,8 @@ static int set_seccomp_filters(const FilteredSysnum *sysnums)
+ 		}
+ 
+ 		/* Filter: allow untraced syscalls for this architecture */
+-		status = end_arch_section(&program, nb_traced_syscalls);
++		status = end_arch_section(&program, nb_traced_syscalls,
++				detranslate_sysnum(seccomp_archs[i].abis[0], PR_rt_sigaction));
+ 		if (status < 0)
+ 			goto end;
+ 	}
+@@ -559,6 +573,9 @@ void remember_filtered_sysnums(const Tracee *tracee)
+ 	for (i = 0; proot_sysnums[i].value != PR_void; i++)
+ 		filtered_flags[proot_sysnums[i].value] |= proot_sysnums[i].flags;
+ 
++	/* Burrow: traced for SIGSYS only, see end_arch_section().  */
++	filtered_flags[PR_rt_sigaction] |= FILTER_SYSEXIT;
++
+ 	if (tracee->extensions == NULL)
+ 		return;
+ 
+diff --git a/src/syscall/syscall.c b/src/syscall/syscall.c
+index 15bc8fe..a25dfb8 100644
+--- a/src/syscall/syscall.c
++++ b/src/syscall/syscall.c
+@@ -26,6 +26,7 @@
+ #include <errno.h>       /* errno(3), E* */
+ 
+ #include "syscall/syscall.h"
++#include "syscall/burrow_sigsys_handler.h"
+ #include "syscall/chain.h"
+ #include "extension/extension.h"
+ #include "tracee/tracee.h"
+@@ -179,6 +180,7 @@ void translate_syscall(Tracee *tracee)
+ 		if (tracee->chain.syscalls == NULL) {
+ 			save_current_regs(tracee, ORIGINAL);
+ 			status = translate_syscall_enter(tracee);
++			burrow_sigsys_enter(tracee);
+ 			save_current_regs(tracee, MODIFIED);
+ 		}
+ 		else {
+@@ -268,6 +270,8 @@ void translate_syscall(Tracee *tracee)
+ 		if (tracee->chain.syscalls == NULL || tracee->chain.sysnum_workaround_state == SYSNUM_WORKAROUND_PROCESS_REPLACED_CALL) {
+ 			tracee->chain.sysnum_workaround_state = SYSNUM_WORKAROUND_INACTIVE;
+ 			translate_syscall_exit(tracee);
++			burrow_sigsys_exit(tracee);
++			burrow_sigsys_reissue(tracee);
+ 		}
+ 		else if (tracee->chain.sysnum_workaround_state == SYSNUM_WORKAROUND_PROCESS_FAULTY_CALL) {
+ 			tracee->chain.sysnum_workaround_state = SYSNUM_WORKAROUND_PROCESS_REPLACED_CALL;
+diff --git a/src/tracee/event.c b/src/tracee/event.c
+index c96b7d9..2db30de 100644
+--- a/src/tracee/event.c
++++ b/src/tracee/event.c
+@@ -37,6 +37,7 @@
+ #include <inttypes.h>   /* PRI*, */
+ 
+ #include "tracee/event.h"
++#include "syscall/burrow_sigsys_handler.h"
+ #include "tracee/seccomp.h"
+ #include "tracee/mem.h"
+ #include "cli/note.h"
+@@ -846,9 +847,14 @@ int handle_tracee_event(Tracee *tracee, int tracee_status)
+ 				 * (Firefox's and Chromium's sandboxes put a trap id
+ 				 * there) and its own SIGSYS handler expects the signal.
+ 				 * The syscall was skipped without a sysenter stop.  */
+-				VERBOSE(tracee, 1, "guest seccomp SIGSYS (syscall %d, data %d), delivered",
+-					siginfo.si_syscall, siginfo.si_errno);
+ 				tracee->seccomp_already_handled_enter = false;
++				/* Unless the kernel reset the guest's handler
++				 * meanwhile: see burrow_sigsys_handler.c.  */
++				if (burrow_sigsys_repair(tracee))
++					signal = 0;
++				else
++					VERBOSE(tracee, 1, "guest seccomp SIGSYS (syscall %d, data %d), delivered",
++						siginfo.si_syscall, siginfo.si_errno);
+ 			} else if (siginfo.si_code == SYS_SECCOMP) {
+ 				/* A filter that raises SIGSYS cancels the syscall
+ 				 * (SECCOMP_RET_TRAP skips it), so the sysenter stop
+diff --git a/src/tracee/seccomp.c b/src/tracee/seccomp.c
+index 7cdc842..ea2c086 100644
+--- a/src/tracee/seccomp.c
++++ b/src/tracee/seccomp.c
+@@ -81,6 +81,7 @@ void cancel_restart_after_seccomp(Tracee *tracee)
+ #endif
+ 	tracee->_regs_were_changed = true;
+ 	tracee->restore_original_regs_after_seccomp_event = false;
++	tracee->burrow_sigsys_reissue = false;
+ 	push_specific_regs(tracee, false);
+ }
+ 
+diff --git a/src/tracee/tracee.c b/src/tracee/tracee.c
+index 2de55bb..8cbf033 100644
+--- a/src/tracee/tracee.c
++++ b/src/tracee/tracee.c
+@@ -37,6 +37,7 @@
+ #include <inttypes.h>   /* PRI*, */
+ 
+ #include "tracee/tracee.h"
++#include "syscall/burrow_sigsys_handler.h"
+ #include "tracee/reg.h"
+ #include "tracee/mem.h"
+ #include "path/binding.h"
+@@ -199,8 +200,10 @@ Tracee *new_dummy_tracee(TALLOC_CTX *context)
+ 	tracee->fs = talloc_zero(tracee, FileSystemNameSpace);
+ 	tracee->heap = talloc_zero(tracee, Heap);
+ 	tracee->netlink_fds = new_netlink_fds(tracee);
++	tracee->burrow_sigsys = talloc_zero(tracee, BurrowSigsysAction);
+ 	tracee->auxv_fd = -1;
+-	if (tracee->fs == NULL || tracee->heap == NULL || tracee->netlink_fds == NULL)
++	if (tracee->fs == NULL || tracee->heap == NULL || tracee->netlink_fds == NULL
++	    || tracee->burrow_sigsys == NULL)
+ 		goto no_mem;
+ 
+ 	return tracee;
+@@ -822,6 +825,15 @@ static int attach_child(Tracee *parent, word_t clone_flags, pid_t pid)
+ 
+ 	child->load_info = talloc_reference(child, parent->load_info);
+ 
++	/* Burrow: signal handlers are shared with CLONE_SIGHAND, else
++	 * copied (clone(2)).  */
++	TALLOC_FREE(child->burrow_sigsys);
++	child->burrow_sigsys = ((clone_flags & CLONE_SIGHAND) != 0)
++		? talloc_reference(child, parent->burrow_sigsys)
++		: talloc_memdup(child, parent->burrow_sigsys, sizeof(BurrowSigsysAction));
++	if (child->burrow_sigsys == NULL)
++		return -ENOMEM;
++
+ 	/* If CLONE_PARENT is set, then the parent of the new child
+ 	 * (as returned by getppid(2)) will be the same as that of the
+ 	 * calling process.
+diff --git a/src/tracee/tracee.h b/src/tracee/tracee.h
+index 4892165..c821609 100644
+--- a/src/tracee/tracee.h
++++ b/src/tracee/tracee.h
+@@ -394,6 +394,14 @@ typedef struct tracee {
+ 	/* Virtual heap, emulated with a regular memory mapping.  */
+ 	Heap *heap;
+ 
++	/* Burrow: the process's SIGSYS action, shared with the tracees
++	 * that share its signal handlers (CLONE_SIGHAND), see
++	 * syscall/burrow_sigsys_handler.c.  */
++	struct BurrowSigsysAction *burrow_sigsys;
++	bool burrow_sigsys_pending;
++	unsigned char burrow_sigsys_act[32];
++	bool burrow_sigsys_reissue;
++
+ 
+ 	/**********************************************************************
+ 	 * Shared resources until the tracee makes a call to execve().        *
+-- 
+2.43.0
+

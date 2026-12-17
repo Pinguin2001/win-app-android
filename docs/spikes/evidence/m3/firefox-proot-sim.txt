@@ -25,3 +25,19 @@ with SA_NODEFER:    3 of 3 handled
 arm64-vm: PASS
 ci/sigsys-sim.sh: PASS (guest-filter 3 of 3); ci/proot-hello-sim.sh: PASS
 ci/plasma-proot-sim.sh: PASS, SessionReady 4824 ms, panel 10441 ms (before: 4.5 s / 9.9 s warm)
+
+## with patches/proot/0008 (handler re-installed after the kernel reset it)
+Android filter (x86_64):  screenshot ok, 0 content-process deaths
+no Android filter:        screenshot ok, 0 deaths
+thread reproducer:        handled 2 of 2 (0007 only: Bad system call after pthread_create)
+nested reproducer:        3 of 3 (no SA_NODEFER)
+guest-filter.c with 0007 only: vpid 1 terminated with signal 31 (the Tab S9 run 8 symptom)
+
+## arm64 VM (ci/arm64-vm.sh, verbose debug run)
+7.3:  === proot guest filter: exit 0 guest-filter: 3 of 3 traps reached the guest's handler, 0 unexpected
+5.15: proot info: vpid 1: the guest's SIGSYS handler was reset, re-installing it
+ci/arm64-vm.sh x3: PASS (7.3 and 5.15); one earlier run stalled after the kernel banner while the host was loaded, not reproduced
+
+## plasma-proot-sim (burrow-bench timings)
+before 0007/0008 (warm): SessionReady 4.5 s, panel 9.9 s
+with 0008 (warm, 2 runs): SessionReady 4.2 / 4.4 s, panel 9.9 / 10.2 s; cold cache 6.6 / 13.0 s (before: 6.5 / 12.1 s)
