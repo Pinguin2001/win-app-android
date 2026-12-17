@@ -1,0 +1,55 @@
+From de52b89bac5ca1627c622e38d1b27c1174a9a12d Mon Sep 17 00:00:00 2001
+From: burrow <burrow@localhost>
+Date: Thu, 17 Dec 2026 10:20:20 +0000
+Subject: [PATCH] burrow: deliver a guest seccomp filter's SIGSYS to the guest
+
+PRoot treated every seccomp SIGSYS as a trap of the outer policy (the
+Android app filter): it emulated the syscall and suppressed the
+signal. A guest that installs its own filter with SECCOMP_RET_TRAP and
+handles the SIGSYS itself (Firefox's content sandbox, Chromium's
+seccomp-bpf sandbox) then never saw its traps: Firefox's content
+processes died of SIGSEGV in a loop ("Gah. Your tab just crashed").
+
+The kernel reports SECCOMP_RET_DATA in si_errno. Android's filter traps
+with data 0; the sandboxes put a nonzero trap id there. A SIGSYS with
+nonzero data is now delivered unchanged. Its syscall was skipped
+without a sysenter stop, so the pending-enter flag is cleared as for
+the outer policy's traps.
+
+Caveat: if the guest's handler runs without SA_NODEFER and issues a
+syscall the outer policy also traps, the kernel resets the SIGSYS
+handler to SIG_DFL (forced signal while blocked) and the next guest
+trap kills the process. Android's arm64 filter only traps privileged
+syscalls, which such handlers do not issue.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/tracee/event.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/src/tracee/event.c b/src/tracee/event.c
+index 3f6202c..c96b7d9 100644
+--- a/src/tracee/event.c
++++ b/src/tracee/event.c
+@@ -839,7 +839,17 @@ int handle_tracee_event(Tracee *tracee, int tracee_status)
+ 		case SIGSYS: {
+ 			siginfo_t siginfo = {};
+ 			ptrace(PTRACE_GETSIGINFO, tracee->pid, NULL, &siginfo);
+-			if (siginfo.si_code == SYS_SECCOMP) {
++			if (siginfo.si_code == SYS_SECCOMP && siginfo.si_errno != 0) {
++				/* Burrow: SECCOMP_RET_DATA is reported in si_errno.
++				 * Android's app filter traps with data 0; a nonzero
++				 * value comes from a filter the guest installed itself
++				 * (Firefox's and Chromium's sandboxes put a trap id
++				 * there) and its own SIGSYS handler expects the signal.
++				 * The syscall was skipped without a sysenter stop.  */
++				VERBOSE(tracee, 1, "guest seccomp SIGSYS (syscall %d, data %d), delivered",
++					siginfo.si_syscall, siginfo.si_errno);
++				tracee->seccomp_already_handled_enter = false;
++			} else if (siginfo.si_code == SYS_SECCOMP) {
+ 				/* A filter that raises SIGSYS cancels the syscall
+ 				 * (SECCOMP_RET_TRAP skips it), so the sysenter stop
+ 				 * that otherwise follows a PTRACE_EVENT_SECCOMP stop
+-- 
+2.43.0
+

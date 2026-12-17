@@ -246,11 +246,11 @@ Zygote installs a seccomp filter in every app process, and guest processes inher
 When filters stack, the highest-precedence action wins, and TRAP beats proot's own `SECCOMP_RET_TRACE`. So proot cannot rely on its seccomp acceleration to see these syscalls. It MUST handle them at the **signal-delivery-stop**, before the guest ever sees the signal.
 
 **Mechanism.** Termux's proot already implements steps 1–3 and 5 (`src/tracee/seccomp.c`), and Burrow reuses it (ADR-0004). Burrow's patches in `patches/proot/` add step 4 and the signal fix below (0003):
-1. On a ptrace signal-delivery-stop for `SIGSYS`, call `PTRACE_GETSIGINFO`. If `si_code != SYS_SECCOMP`, pass the signal through unchanged.
+1. On a ptrace signal-delivery-stop for `SIGSYS`, call `PTRACE_GETSIGINFO`. If `si_code != SYS_SECCOMP`, pass the signal through unchanged. Also pass it through if `si_errno` (the filter's `SECCOMP_RET_DATA`) is nonzero: Android's filter traps with data 0, so the trap comes from a filter the guest installed itself, such as Firefox's content sandbox, whose own SIGSYS handler expects it (`patches/proot/0007`, ADR-0012).
 2. Read `si_syscall`, `si_arch` and `si_call_addr`. Look up the syscall number in the **policy table** (below).
 3. Apply the policy. Write the result into the return register (`x0`) through `PTRACE_SETREGSET`/`NT_PRSTATUS`, so execution resumes *after* the `svc` instruction. Resume the tracee with signal 0, which **suppresses SIGSYS**.
 4. Log the first occurrence of each `(syscall, executable)` pair to the session log as `sigsys: <name>(<nr>) in <exe> → <policy>`. Logging is always on in debug builds, and on in release builds when `BURROW_SIGSYS_LOG=1`.
-5. Unknown syscalls (not in the table) default to **`-ENOSYS`**. Never kill the process, never pass SIGSYS through.
+5. Unknown syscalls (not in the table) default to **`-ENOSYS`**. Never kill the process, never pass a SIGSYS of Android's filter through.
 
 The handler MUST work whether or not proot's seccomp acceleration is active, and on every thread (`PTRACE_O_TRACECLONE` is already set by proot).
 

@@ -6,6 +6,7 @@
 # 3. For each API level: proot runs sigsys-probe, which installs the filter
 #    inside the tracee and calls every blocked syscall; nothing may die of SIGSYS.
 #    Run twice: plain, and with the session's options (-0 --sysvipc).
+# 4. A guest's own seccomp filter (Firefox's sandbox): its SIGSYS reach its handler.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/build/sigsys-sim"
@@ -44,4 +45,10 @@ for api in 35 36 main; do
     esac
   done
 done
+# A guest filter's SIGSYS (nonzero SECCOMP_RET_DATA) belong to the guest (patches/proot/0007).
+gf="$build/guest-filter"; cc -O2 -Wall -o "$gf" "$root/tests/sigsys/guest-filter.c"
+set +e; out="$(PROOT_BURROW_RESET_SIGNALS=1 "$art_mask" "$proot" -r / "$d/sigsys-sim" "$gf" 2>&1)"; rc=$?; set -e
+echo "guest filter under proot: $(echo "$out" | grep '^guest-filter' || echo "$out" | tail -1) -> exit $rc"
+[ "$rc" -eq 0 ] || fail=1
+
 [ "$fail" -eq 0 ] && echo "sigsys-sim: PASS (no process died of SIGSYS; signals interrupt and restart emulated calls)" || { echo "sigsys-sim: FAIL"; exit 1; }

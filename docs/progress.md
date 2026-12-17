@@ -154,6 +154,13 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
 
+### M3 run 8: Firefox tabs (Tab S9, Pixel 9)
+**Run 7 result** (owner): **sudo works** with the rebuilt image (`sudo apt install sl firefox-esr` succeeded). Firefox's tabs crashed in a loop ("Gah. Your tab just crashed"; content processes `exited on signal 11`). Cause: proot handled the SIGSYS of Firefox's own seccomp sandbox as if Android had trapped the syscall ([ADR-0012](adr/0012-guest-seccomp-traps-go-to-the-guest.md), `patches/proot/0007`).
+1. Install `build/apk/burrow-m3-run8-debug.apk` (keep the run 7 image; no reinstall needed).
+2. Start the desktop, open Firefox and load a few sites (e.g. wikipedia.org, a video site).
+3. Expected: tabs load and do not crash. If a tab crashes, start Firefox from Konsole and share the `exited on signal N` lines (N tells which case it is: 31 = the nested SIGSYS case in ADR-0012).
+4. As a check of the old behaviour's cause, `MOZ_DISABLE_CONTENT_SANDBOX=1 firefox-esr` should work in both runs.
+
 ### M3 run 7: sudo with a rebuilt image (Tab S9, Pixel 9)
 **Run 6 result** (owner): same sudo error. The install log showed `"setidFiles":0`: the CI image had no setuid files, because the non-root build's `--chown-to-caller` step cleared the bits (reproduced locally as a non-root caller; fixed, and `rootfs/build.sh` now fails if sudo has no setuid bit). The run 6 APK is unchanged.
 1. Download the `rootfs-full-arm64` artifact of [rootfs run 50023241474](https://github.com/Pinguin2001/win-app-android/actions/runs/50023241474) (SHA-256 of the tarball `890eb007…69c7ddd8`, until 2026-12-24). Checked: the tarball has 12 setuid/setgid files, `/usr/bin/sudo` is `-rwsr-xr-x`.

@@ -3,7 +3,8 @@
 # the arm64 test rootfs plus a static glibc build of proot (+ patches/proot) and the probes.
 # As on a device, proot starts with the signal mask of an Android app process
 # (tests/sigsys/art-sigmask.c) and the first guest process installs Android's seccomp filter
-# (tests/sigsys/sigsys-sim.c, arm64 table). Kernels (Debian, pinned by hash):
+# (tests/sigsys/sigsys-sim.c, arm64 table); tests/sigsys/guest-filter.c checks that a guest's
+# own filter keeps its SIGSYS. Kernels (Debian, pinned by hash):
 #   7.3     7.3.8 cloud-arm64 (the image's snapshot)
 #   5.15    5.15.15 cloud-arm64 (bullseye-backports), the Tab S9's kernel series
 # (Debian's arm64-16k kernel does not reach the console under QEMU TCG here; not offered yet.)
@@ -36,7 +37,9 @@ kernel() { # name -> path of vmlinuz
 }
 
 # proot for arm64 glibc, static (talloc as in native/build-proot-android.sh; no 32-bit loader).
-if [ ! -x "$b/proot/src/proot" ]; then
+# Rebuilt when the submodule commit or a patch changes.
+pstamp="$( (git -C "$root/third_party/proot" rev-parse HEAD; cat "$root"/patches/proot/*.patch) | sha256sum | cut -c1-16)"
+if [ ! -x "$b/proot/src/proot" ] || [ "$(cat "$b/proot.stamp" 2>/dev/null)" != "$pstamp" ]; then
   rm -rf "$b/talloc" "$b/proot"; mkdir -p "$b/talloc" "$b/proot"
   curl -fsSL -o "$b/talloc.tgz" https://deb.debian.org/debian/pool/main/t/talloc/talloc_2.4.2.orig.tar.gz
   echo "85ecf9e465e20f98f9950a52e9a411e14320bc555fa257d87697b7e7a9b1d8a6  $b/talloc.tgz" | sha256sum -c --quiet
@@ -51,6 +54,7 @@ if [ ! -x "$b/proot/src/proot" ]; then
     STRIP=aarch64-linux-gnu-strip OBJCOPY=aarch64-linux-gnu-objcopy PROOT_UNBUNDLE_LOADER=/nonexistent \
     CFLAGS='-O2 -Wno-error=implicit-function-declaration -DPROOT_UNBUNDLE_LOADER=\"/nonexistent\"' \
     CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I$b/talloc" LDFLAGS="-static -L$b/talloc -ltalloc" 2>/dev/null
+  echo "$pstamp" > "$b/proot.stamp"
 fi
 
 # Initramfs: the arm64 test rootfs (installed by burrow-runtime, as the app does) + /vm tools.
@@ -60,7 +64,7 @@ rm -rf "$b/img"
 (cd "$root/rust" && cargo run -q --release --example burrow-rt -p burrow-runtime -- \
   install "$root/build/test-rootfs/test-rootfs-arm64.tar.zst" "$b/img" vm >/dev/null)
 r="$b/img/vm/rootfs"; mkdir -p "$r/vm"
-for t in sigsys-sim sigsys-probe art-sigmask; do $cc -static -O2 -I"$b" -o "$r/vm/$t" "$root/tests/sigsys/$t.c"; done
+for t in sigsys-sim sigsys-probe art-sigmask guest-filter; do $cc -static -O2 -I"$b" -o "$r/vm/$t" "$root/tests/sigsys/$t.c"; done
 cp "$b/proot/src/proot" "$b/proot/src/loader/loader" "$r/vm/"
 cat > "$r/init" <<'EOF'
 #!/bin/sh
@@ -73,6 +77,9 @@ for opts in "" "-0 --sysvipc"; do
   echo "=== proot ${opts:-(plain)}: exit $? $(grep -E '^summary' /tmp/p.log)"
   grep -E "signal state|check|KILLED|WRONG|INHERITED" /tmp/p.log | sed 's/^/    /'
 done
+# A guest's own seccomp filter (Firefox's sandbox): its SIGSYS reach its handler.
+/vm/art-sigmask /vm/proot -r / /vm/sigsys-sim /vm/guest-filter > /tmp/g.log 2>&1
+echo "=== proot guest filter: exit $? $(grep -E '^guest-filter' /tmp/g.log)"
 echo "=== end"; echo o > /proc/sysrq-trigger; sleep 10
 EOF
 chmod 755 "$r/init"

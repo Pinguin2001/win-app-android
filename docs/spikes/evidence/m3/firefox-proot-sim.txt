@@ -1,0 +1,27 @@
+# Firefox ESR content processes under proot (x86_64 desktop sim, guest of ci/plasma-proot-sim.sh)
+# firefox-esr --headless --screenshot /tmp/shot.png file:///tmp/t.html, as uid 1000
+
+## before patches/proot/0007
+Android filter:          content processes exit on signal 11 in a loop, no screenshot
+no Android filter:       hang, no screenshot (proot swallowed Firefox's own traps)
+MOZ_DISABLE_CONTENT_SANDBOX=1 (filter or not): screenshot ok
+
+## after
+no Android filter:       screenshot ok, 0 crashes
+Android filter (x86_64): a content process dies of signal 31: nested SIGSYS inside Firefox's handler
+                         (newfstatat, sched_getaffinity are trapped by Android's x86_64 filter only; ADR-0012)
+
+## proot log of the remaining x86_64 case
+      3 proot info: guest seccomp SIGSYS (syscall 204, data 19), delivered
+      1 proot info: guest seccomp SIGSYS (syscall 262, data 25), delivered
+
+## nested-trap reproducer (handler issues access(2), trapped by the x86_64 filter)
+without SA_NODEFER: second trap -> Bad system call (rc 159)
+with SA_NODEFER:    3 of 3 handled
+
+## regression
+=== proot guest filter: exit 0 guest-filter: 3 of 3 traps reached the guest's handler, 0 unexpected
+=== proot guest filter: exit 0 guest-filter: 3 of 3 traps reached the guest's handler, 0 unexpected
+arm64-vm: PASS
+ci/sigsys-sim.sh: PASS (guest-filter 3 of 3); ci/proot-hello-sim.sh: PASS
+ci/plasma-proot-sim.sh: PASS, SessionReady 4824 ms, panel 10441 ms (before: 4.5 s / 9.9 s warm)
