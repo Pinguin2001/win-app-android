@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.LinearProgressIndicator
 import dev.burrow.desktop.input.TouchMode
 import dev.burrow.runtime.BurrowRuntime
+import dev.burrow.runtime.DesktopSession
 import dev.burrow.runtime.DownloadState
 import dev.burrow.runtime.ImageDownloadWorker
 import dev.burrow.runtime.JobState
@@ -117,17 +118,23 @@ fun HomeScreen(runtime: BurrowRuntime) {
                         }, label = { Text(label) })
                     }
                 }
+                val desktopRunning by runtime.desktop.collectAsStateWithLifecycle()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = image != null && !running, onClick = {
-                        DisplayActivity.startDesktop(context, touchMode, Shell.resolve(shellPref, smallestWidth))
-                    }) { Text("Start desktop") }
+                    if (desktopRunning) {
+                        Button(onClick = { DisplayActivity.openDesktop(context) }) { Text("Open desktop") }
+                    } else {
+                        Button(enabled = image != null && !running, onClick = {
+                            DisplayActivity.startDesktop(context, touchMode, Shell.resolve(shellPref, smallestWidth))
+                        }) { Text("Start desktop") }
+                    }
                     if (runtime.sideloadAllowed) {
                         OutlinedButton(enabled = image != null && !running, onClick = {
                             DisplayActivity.startDesktop(context, touchMode, Shell.DESKTOP, diagnose = true)
                         }) { Text("Diagnose KWin") }
                     }
                 }
-                Text("Needs the full image (Install image from file). Back or Stop logs out.", style = MaterialTheme.typography.bodySmall)
+                Text("Needs the full image (Install image from file). Back or Home keep the desktop running " +
+                    "(frozen after ${DesktopSession.FREEZE_AFTER_MS / 60_000} min hidden); Stop logs out.", style = MaterialTheme.typography.bodySmall)
                 Text("Host compositor (M2)", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (mode in TouchMode.entries) {

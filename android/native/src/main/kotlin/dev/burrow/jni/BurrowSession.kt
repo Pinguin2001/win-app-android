@@ -25,6 +25,18 @@ object BurrowSession {
     /** Writes the fake `/proc` files into [dir] now and every 2 s until [close]. */
     @JvmStatic external fun fakeProcStart(dir: String, ncpu: Int, kernelRelease: String, uptimeSeconds: Double): Long
 
+    /**
+     * SPEC §6.13: stops proot [prootPid] and every thread of every guest process under it;
+     * returns how many guest processes were stopped, or -1.
+     */
+    @JvmStatic external fun freeze(prootPid: Int): Int
+
+    /** Continues what [freeze] stopped; returns how many guest processes, or -1. */
+    @JvmStatic external fun thaw(prootPid: Int): Int
+
+    /** How many processes run under proot [prootPid] (Android's phantom-process limit is 32). */
+    @JvmStatic external fun guestProcessCount(prootPid: Int): Int
+
     /** Closes an agent socket or stops a fake `/proc` refresher. */
     @JvmStatic external fun close(handle: Long)
 }

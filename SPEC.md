@@ -492,7 +492,7 @@ The host translates Android input into Wayland events on its `wl_seat`. KWin the
 - **States:** `Stopped → Starting → Running ⇄ Hidden → (Frozen) → Running`, plus `Stopping → Stopped`, and `Crashed` with its reason.
 - **Hidden** (Activity not visible): no frame callbacks; audio continues; the FGS notification stays.
 - **Frozen** (optional, after a configurable delay, default 5 min hidden):
-  - proot: `SIGSTOP` the guest process group.
+  - proot: `SIGSTOP` proot itself first, then every thread of every guest process (`tgkill`; found by parent pid in `/proc`). A process-directed `SIGSTOP` is not enough under ptrace: one thread takes it into a tracing stop and the others keep running while the tracer is stopped ([M3 device findings](docs/spikes/M3-device-findings.md) §10). Thaw: `SIGCONT` the guests, then proot.
   - AVF: pause the VM if the API supports it, else leave it running with vCPU throttling.
 
   Thaw on return. KWin and Plasma survive because no compositor messages are lost; the host buffers input-free state only.

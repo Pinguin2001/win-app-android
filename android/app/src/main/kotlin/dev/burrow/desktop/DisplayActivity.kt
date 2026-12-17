@@ -25,6 +25,9 @@ import androidx.core.graphics.scale
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import dev.burrow.desktop.input.CursorIcons
 import dev.burrow.desktop.input.DirectTouch
 import dev.burrow.desktop.input.Finger
@@ -52,11 +55,15 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * M2 display: a full-screen `SurfaceView` presented by the host compositor (SPEC §6.6), with
- * one Wayland client from the installed image running against it. The compositor follows the
- * surface: created → attach, changed → resize (rotation, freeform, DeX), destroyed → detach
- * (no frames while hidden). Back finishes the activity, which stops the client and the
- * compositor.
+ * The display: a full-screen `SurfaceView` presented by the host compositor (SPEC §6.6). The
+ * compositor follows the surface: created → attach, changed → resize (rotation, freeform,
+ * DeX), destroyed → detach (no frames while hidden).
+ *
+ * For the Plasma session (M3) the compositor belongs to [DesktopHost] and outlives this
+ * activity (SPEC §6.13): Back or Home leave the session running, hidden; after a while it is
+ * frozen; opening the desktop again reattaches and thaws it. Stop (Home or the notification)
+ * logs out, and the activity closes when the session ends. For a single test client (M2)
+ * Back stops the client and the compositor.
  *
  * Input (SPEC §6.8): hardware keys by scan code with the keyboard's layout detected from its
  * character map; mouse and physical touchpad with the system pointer showing the client's
@@ -69,7 +76,7 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var handle = 0L
     private var attached = false
 
-    private val ring = InputRing()
+    private lateinit var ring: InputRing
     private val handler = Handler(Looper.getMainLooper())
     private val deadline = Runnable { onTouchDeadline() }
     private lateinit var touchMode: TouchMode
@@ -102,6 +109,13 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         touchMode = intent.getStringExtra(EXTRA_TOUCH_MODE)?.let { runCatching { TouchMode.valueOf(it) }.getOrNull() }
             ?: defaultTouchMode(this)
         shell = intent.getStringExtra(EXTRA_SHELL)?.let { k -> Shell.entries.firstOrNull { it.key == k } }
+        // A running desktop is reattached, whatever was asked for (the notification's Open).
+        if (DesktopHost.handle != 0L && (shell != null || intent.action == ACTION_OPEN_DESKTOP)) shell = DesktopHost.shell
+        if (shell == null && intent.action == ACTION_OPEN_DESKTOP) {
+            finish()   // the session ended meanwhile
+            return
+        }
+        ring = if (shell != null) DesktopHost.ring else InputRing()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -127,7 +141,13 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         val scale = scale()
         mouse.scale = scale
         if (handle == 0L) {
-            if (!start(width, height, scale)) {
+            if (shell != null && DesktopHost.handle != 0L) {
+                handle = DesktopHost.handle
+                BurrowDisplay.resize(handle, width, height, scale)
+                runtime.logs.append(LogSource.HOST, "desktop: reattached at ${width}x$height, scale $scale")
+                setUpInput(width, height)
+                closeWhenTheSessionEnds()
+            } else if (!start(width, height, scale)) {
                 finish()
                 return
             }
@@ -156,21 +176,11 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
             BurrowDisplay.start(socket.path, width, height, scale, refresh, repeatDelay, repeatRate, ring.buffer)
         }.onFailure { runtime.logs.append(LogSource.HOST, "compositor failed to start: $it") }.getOrElse { return false }
         runtime.logs.append(LogSource.HOST, "compositor: ${width}x$height at scale $scale, ${refresh.roundToInt()} Hz; touch: ${touchMode.label}")
-
-        val slop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
-        touch = when (touchMode) {
-            TouchMode.DIRECT -> DirectTouch()
-            TouchMode.TABLET -> TabletTouch(slop, ViewConfiguration.getLongPressTimeout().toLong())
-            TouchMode.TOUCHPAD -> TouchpadTouch(slop, width.toFloat(), height.toFloat()).also {
-                it.show(ring, SystemClock.uptimeMillis())
-                flushInput()
-            }
+        shell?.let {
+            DesktopHost.adopt(runtime, handle, it)
+            closeWhenTheSessionEnds()
         }
-        watchCursor()
-        // The keyboard already attached, if any; others are detected at their first key.
-        InputDevice.getDeviceIds().map { InputDevice.getDevice(it) }
-            .firstOrNull { it != null && !it.isVirtual && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC }
-            ?.let { useLayoutOf(it.id) }
+        setUpInput(width, height)
 
         shell?.let {
             // The session runs in the foreground service so it outlives this window.
@@ -187,6 +197,34 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
             runtime.logs.append(LogSource.HOST, "another job is running; start ${command.first()} after it")
         }
         return true
+    }
+
+    /** The desktop's compositor stops when its session ends: then this window closes. */
+    private fun closeWhenTheSessionEnds() {
+        lifecycleScope.launch {
+            DesktopHost.running.first { !it }
+            handle = 0L
+            attached = false
+            finish()
+        }
+    }
+
+    /** Touch processing, the cursor and the keyboard layout for compositor [handle]. */
+    private fun setUpInput(width: Int, height: Int) {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        touch = when (touchMode) {
+            TouchMode.DIRECT -> DirectTouch()
+            TouchMode.TABLET -> TabletTouch(slop, ViewConfiguration.getLongPressTimeout().toLong())
+            TouchMode.TOUCHPAD -> TouchpadTouch(slop, width.toFloat(), height.toFloat()).also {
+                it.show(ring, SystemClock.uptimeMillis())
+                flushInput()
+            }
+        }
+        watchCursor()
+        // The keyboard already attached, if any; others are detected at their first key.
+        InputDevice.getDeviceIds().map { InputDevice.getDevice(it) }
+            .firstOrNull { it != null && !it.isVirtual && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC }
+            ?.let { useLayoutOf(it.id) }
     }
 
     // ---- input
@@ -309,6 +347,16 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (shell != null) runtime.desktopVisible(true)
+    }
+
+    override fun onStop() {
+        if (shell != null) runtime.desktopVisible(false)
+        super.onStop()
+    }
+
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (handle != 0L && attached) BurrowDisplay.detach(handle)
         attached = false
@@ -322,16 +370,12 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
             it.close()
         }
         cursorFd = null
-        if (isFinishing && handle != 0L) {
+        // The desktop's compositor belongs to DesktopHost and keeps running (SPEC §6.13).
+        if (isFinishing && handle != 0L && shell == null) {
             val h = handle
             handle = 0L
-            if (shell != null) {
-                // Log out first (the session needs its compositor for that), then stop it.
-                runtime.stopThen { BurrowDisplay.stop(h) }
-            } else {
-                runtime.stop()
-                BurrowDisplay.stop(h)
-            }
+            runtime.stop()
+            BurrowDisplay.stop(h)
         }
         super.onDestroy()
     }
@@ -341,6 +385,16 @@ class DisplayActivity : ComponentActivity(), SurfaceHolder.Callback {
         private const val EXTRA_TOUCH_MODE = "touchMode"
         private const val EXTRA_SHELL = "shell"
         private const val EXTRA_DIAGNOSE = "diagnose"
+        /** Reattach to the running desktop (the session notification's Open). */
+        const val ACTION_OPEN_DESKTOP = SessionService.ACTION_OPEN_DESKTOP
+
+        /** Brings the running desktop back (Home's Open desktop). */
+        fun openDesktop(context: Context) {
+            context.startActivity(
+                Intent(context, DisplayActivity::class.java).setAction(ACTION_OPEN_DESKTOP)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
 
         /** SPEC §6.8 defaults for the Desktop shell: Tablet on tablets, Touchpad on phones. */
         fun defaultTouchMode(context: Context): TouchMode =

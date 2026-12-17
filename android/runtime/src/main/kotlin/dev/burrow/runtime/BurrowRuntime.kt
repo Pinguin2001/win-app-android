@@ -43,7 +43,25 @@ class BurrowRuntime private constructor(private val app: Context) {
     val execProbe = ExecStrategyProbe(proot, paths.execStrategyCache, Build.FINGERPRINT, appVersion)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var current: Job? = null
+
+    /** proot's pid while the desktop session runs, else 0. */
+    @Volatile private var desktopPid = 0
+    private val _desktop = MutableStateFlow(false)
+    /** Whether a desktop session is running (its proot has started and not yet exited). */
+    val desktop: StateFlow<Boolean> = _desktop.asStateFlow()
+
+    /** SPEC §6.13: a hidden desktop keeps running and is frozen after [DesktopSession.FREEZE_AFTER_MS]. */
+    private val freezer = SessionFreezer(
+        mainScope, DesktopSession.FREEZE_AFTER_MS,
+        freeze = { withContext(Dispatchers.IO) { desktopPid.takeIf { it > 0 }?.let { BurrowSession.freeze(it) } ?: -1 } },
+        thaw = { withContext(Dispatchers.IO) { desktopPid.takeIf { it > 0 }?.let { BurrowSession.thaw(it) } ?: -1 } },
+        log = { logs.append(LogSource.RUNTIME, it) },
+    )
+
+    /** The desktop window became visible or hidden (DisplayActivity onStart / onStop). Main thread. */
+    fun desktopVisible(visible: Boolean) = freezer.visible(visible)
 
     private val _job = MutableStateFlow<JobState>(JobState.Idle)
     val job: StateFlow<JobState> = _job.asStateFlow()
@@ -239,6 +257,11 @@ class BurrowRuntime private constructor(private val app: Context) {
                     strategy, sigsysLog = BuildConfig.DEBUG,
                     identity = Identity.User(DesktopSession.UID, DesktopSession.UID), env = env,
                     timeoutMillis = 30L * 24 * 3600_000, fakeProc = paths.fakeProc,
+                    onStarted = { pid ->
+                        desktopPid = pid
+                        _desktop.value = true
+                        mainScope.launch { freezer.sessionRunning(true) }
+                    },
                 )
                 watch.cancel()
                 val state = AgentState.parse(BurrowSession.agentState(agent))
@@ -246,6 +269,9 @@ class BurrowRuntime private constructor(private val app: Context) {
             }
         } finally {
             desktopAgent = 0L
+            desktopPid = 0
+            _desktop.value = false
+            mainScope.launch { freezer.sessionRunning(false) }
             dns.stop()
             BurrowSession.close(fakeProc)
             BurrowSession.close(agent)
@@ -296,6 +322,10 @@ class BurrowRuntime private constructor(private val app: Context) {
             }
             s.readyMs?.let {
                 logs.append(LogSource.RUNTIME, "desktop: SessionReady (plasmashell on the bus) at +$now ms; agent start → ready $it ms")
+                // Android may kill "phantom" processes beyond 32 across apps (SPEC §6.3).
+                desktopPid.takeIf { p -> p > 0 }?.let { p ->
+                    logs.append(LogSource.RUNTIME, "desktop: ${BurrowSession.guestProcessCount(p)} guest processes at SessionReady")
+                }
                 return
             }
             delay(if (now < 60_000) 100 else 1000)
@@ -307,6 +337,8 @@ class BurrowRuntime private constructor(private val app: Context) {
      * 10 s), then proot is killed with everything in it.
      */
     fun stop() {
+        // A frozen session must run again to log out (SPEC §6.13).
+        mainScope.launch { freezer.beforeStop() }
         val agent = desktopAgent
         if (agent != 0L && BurrowSession.agentRequestStop(agent)) {
             logs.append(LogSource.RUNTIME, "desktop: logging out")

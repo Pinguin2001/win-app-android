@@ -59,9 +59,14 @@ class SessionService : LifecycleService() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.session_channel), NotificationManager.IMPORTANCE_LOW),
         )
-        val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
-            PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+        // The desktop's Open reattaches the running session (SPEC §6.13); the others open Home.
+        val target = if (action == ACTION_DESKTOP) {
+            Intent(ACTION_OPEN_DESKTOP).setClassName(packageName, DISPLAY_ACTIVITY)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        } else {
+            packageManager.getLaunchIntentForPackage(packageName)
         }
+        val open = target?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         val stop = PendingIntent.getService(
             this, 1, Intent(this, SessionService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -95,6 +100,9 @@ class SessionService : LifecycleService() {
         const val ACTION_INSTALL_IMAGE_FILE = "dev.burrow.action.INSTALL_IMAGE_FILE"
         /** The Plasma session; extra [EXTRA_SHELL] = [Shell.key]. The compositor must already listen. */
         const val ACTION_DESKTOP = "dev.burrow.action.DESKTOP"
+        /** DisplayActivity's action that reattaches the running desktop (the app module's). */
+        const val ACTION_OPEN_DESKTOP = "dev.burrow.action.OPEN_DESKTOP"
+        private const val DISPLAY_ACTIVITY = "dev.burrow.desktop.DisplayActivity"
         const val EXTRA_SHELL = "shell"
         /** The XKB layout and variant of the attached keyboard, for Plasma (optional). */
         const val EXTRA_XKB_LAYOUT = "xkbLayout"

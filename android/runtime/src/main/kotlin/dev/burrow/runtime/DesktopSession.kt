@@ -43,6 +43,9 @@ data class AgentState(
  * live and the environment `session-start` gets. Plain functions, unit-tested on the JVM.
  */
 object DesktopSession {
+    /** SPEC §6.13: how long the desktop stays hidden before its processes are stopped. */
+    const val FREEZE_AFTER_MS = 5 * 60_000L
+
     const val UID = 1000
     /** Guest paths; `/run` is [RuntimePaths.run]. */
     const val GUEST_RUNTIME_DIR = "/run/user/1000"

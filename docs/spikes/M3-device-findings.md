@@ -222,3 +222,17 @@ proot start, agent start → ready 5.0 s). None of these stops the session:
 | `_IceTransmkdir: Owner of /tmp/.ICE-unix should be set to root` | fake-root view of `/tmp` | cosmetic |
 | Konsole: `Program to run not set`, `getpwuid_r returned error : 0`, "Could not find '', starting '/bin/bash'" | Konsole's profile has no command, and the passwd lookup for the shell failed | to look at: `getpwuid_r` for uid 1000 should succeed in the image |
 | `burrow-sigsys: shmget/shmat/... in Xwayland` | SysV shm emulated by proot's sysvipc extension | expected (`--sysvipc`) |
+
+## 10. Freezing a traced session: SIGSTOP per thread, tracer first
+
+Found while building the Frozen state (SPEC §6.13), in `ci/plasma-proot-sim.sh`, not on a device.
+
+- **Symptom.** The first version sent one `SIGSTOP` to proot and one to each guest process. Guest CPU ticks still rose during the freeze ("guest CPU ticks went from 748 to 749").
+- **Cause.** proot attaches with `PTRACE_ATTACH`/`TRACEME`, not `PTRACE_SEIZE`. For a tracee, a process-directed `SIGSTOP` is picked up by one thread, which enters a signal-delivery tracing stop and waits for the tracer. The group stop that would stop the other threads only happens once the tracer resumes that thread with the signal. With proot itself stopped, that never happens, so the other threads of KWin, plasmashell and the rest keep running.
+- **Fix** (`rust/burrow-runtime/src/freeze.rs`):
+  1. Stop proot first, so it cannot react to the guests' stops.
+  2. Find the guest processes by real parent pid in `/proc`. proot's fake pids only exist inside the guest.
+  3. Send `SIGSTOP` to every thread with `tgkill`, in two passes, to catch threads created during the first pass.
+  4. Thaw in the reverse order: `SIGCONT` the guests, then proot. Re-send `SIGCONT` to any task still in `T`, up to 5 × 40 ms.
+- **Result.** The sim's freeze step: 19 guest processes stopped, 0 CPU ticks in 3 s, and after the thaw the launcher still toggles. KWin and Plasma survive because the host compositor sends no frame callbacks while hidden and buffers no input.
+- **Android note.** `java.lang.Process.pid()` needs API 37.2, which is above minSdk 37. The app finds proot's pid as the new child in `/proc` instead (`ChildProcesses`).

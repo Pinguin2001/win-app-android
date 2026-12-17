@@ -60,6 +60,7 @@ class ProotRuntime(
      * Runs [command] in the installed rootfs and returns its exit code and output (stdout and
      * stderr merged). Cancelling the coroutine kills proot, which kills every guest process
      * (`--kill-on-exit`). [hostEnv] adds variables for proot itself (e.g. `PROOT_VERBOSE`).
+     * [onStarted] gets proot's pid once it runs (the desktop session freezes it, SPEC §6.13).
      */
     suspend fun exec(
         command: List<String>,
@@ -72,6 +73,7 @@ class ProotRuntime(
         timeoutMillis: Long = 10 * 60_000L,
         rootfs: File = paths.currentRootfs() ?: error("no image installed"),
         fakeProc: File? = null,
+        onStarted: (Int) -> Unit = {},
     ): ExecResult {
         for (d in listOf(paths.prootTmp, paths.home, paths.run, File(paths.run, "shm"), paths.tmp)) d.mkdirs()
         val spec = ProotSpec(
@@ -91,7 +93,7 @@ class ProotRuntime(
         )
         val host = commands.build(spec).let { if (hostEnv.isEmpty()) it else it.copy(env = it.env + hostEnv) }.pinnedTo(cpus)
         logs.append(LogSource.RUNTIME, "exec [${strategy.name.lowercase()}, ${identityLabel(identity)}${cpusLabel(cpus)}]: ${command.joinToString(" ")}")
-        return runHost(host, timeoutMillis)
+        return runHost(host, timeoutMillis, onStarted)
     }
 
     /** Runs an Android executable from nativeLibraryDir directly (no proot), e.g. a native baseline. */
@@ -103,12 +105,15 @@ class ProotRuntime(
     private fun cpusLabel(cpus: Set<Int>?) = cpus?.let { ", cpus ${it.sorted().joinToString(",")}" } ?: ""
 
     /** Starts [host] with exactly its environment, streams its output, enforces [timeoutMillis]. */
-    internal suspend fun runHost(host: HostCommand, timeoutMillis: Long): ExecResult = withContext(Dispatchers.IO) {
+    internal suspend fun runHost(host: HostCommand, timeoutMillis: Long, onStarted: (Int) -> Unit = {}): ExecResult = withContext(Dispatchers.IO) {
         val t0 = System.nanoTime()
         val pb = ProcessBuilder(host.argv).redirectErrorStream(true)
         pb.environment().clear()
         pb.environment().putAll(host.env)
+        val children = ChildProcesses()
+        val before = children.snapshot()
         val process = pb.start()
+        children.started(before, host.argv)?.let(onStarted)
         val out = StringBuilder()
         val reader = Thread({
             try {
