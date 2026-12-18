@@ -28,6 +28,7 @@ on:
       - "patches/kwin/**"
       - "rust/burrow-agent/**"
       - "rust/burrow-proto/**"
+      - "rust/burrow-gpuprobe/**"
       - ".github/workflows/rootfs.yml"
 permissions:
   contents: write

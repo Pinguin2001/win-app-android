@@ -91,6 +91,8 @@ dependencies = [
 name = "burrow-bench"
 version = "0.1.0"
 dependencies = [
+ "burrow-proto",
+ "libc",
  "serde_json",
 ]
 
@@ -110,6 +112,14 @@ dependencies = [
  "burrow-compositor",
  "burrow-proto",
  "calloop",
+]
+
+[[package]]
+name = "burrow-gpuprobe"
+version = "0.1.0"
+dependencies = [
+ "burrow-proto",
+ "libc",
 ]
 
 [[package]]

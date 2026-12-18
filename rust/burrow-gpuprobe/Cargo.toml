@@ -1,0 +1,19 @@
+[package]
+name = "burrow-gpuprobe"
+description = "Guest: imports a host graphics buffer (dmabuf) into EGL/GLES and renders into it (SPIKE-8 Stage B step 2)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "burrow-gpu-probe"
+path = "src/main.rs"
+
+[dependencies]
+burrow-proto = { version = "0.1.0", path = "../burrow-proto" }
+libc = "0.2.191"
+
+[lints]
+workspace = true

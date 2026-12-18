@@ -9,6 +9,7 @@
 //! only ever appended, never reordered or removed. A breaking change bumps [`PROTO_MAJOR`].
 
 pub mod host;
+pub mod hwbuffer;
 
 use std::io::{self, Read, Write};
 

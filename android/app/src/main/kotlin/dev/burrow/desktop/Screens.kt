@@ -110,6 +110,11 @@ fun HomeScreen(runtime: BurrowRuntime) {
                         Text("Copy bench")
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = image != null && !running, onClick = { SessionService.start(context, SessionService.ACTION_GPU_SHARE) }) {
+                        Text("GPU buffer test")
+                    }
+                }
                 var touchMode by remember { mutableStateOf(DisplayActivity.defaultTouchMode(context)) }
                 Text("Plasma (M3)", style = MaterialTheme.typography.titleSmall)
                 val prefs = remember { context.getSharedPreferences("burrow", 0) }

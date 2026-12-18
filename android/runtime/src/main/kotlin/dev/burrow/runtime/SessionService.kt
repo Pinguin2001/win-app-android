@@ -33,6 +33,7 @@ class SessionService : LifecycleService() {
             ACTION_PROBES -> runtime.runProbes()
             ACTION_PLACEMENT_BENCH -> runtime.runPlacementBench()
             ACTION_AHB_BENCH -> runtime.runAhbBench()
+            ACTION_GPU_SHARE -> runtime.runGpuShare()
             ACTION_INSTALL_TEST_IMAGE -> runtime.installBundledTestImage()
             ACTION_INSTALL_IMAGE_FILE -> intent.data?.let { runtime.installImageFile(it) } ?: false
             ACTION_DESKTOP -> runtime.runDesktop(
@@ -75,6 +76,7 @@ class SessionService : LifecycleService() {
             ACTION_PROBES -> getString(R.string.session_running_probes)
             ACTION_PLACEMENT_BENCH -> getString(R.string.session_running_placement)
             ACTION_AHB_BENCH -> getString(R.string.session_running_ahb)
+            ACTION_GPU_SHARE -> getString(R.string.session_running_gpu_share)
             ACTION_INSTALL_TEST_IMAGE, ACTION_INSTALL_IMAGE_FILE -> getString(R.string.session_installing)
             ACTION_DESKTOP -> getString(R.string.session_running_desktop)
             else -> getString(R.string.session_running)
@@ -95,6 +97,7 @@ class SessionService : LifecycleService() {
         const val ACTION_PROBES = "dev.burrow.action.PROBES"
         const val ACTION_PLACEMENT_BENCH = "dev.burrow.action.PLACEMENT_BENCH"
         const val ACTION_AHB_BENCH = "dev.burrow.action.AHB_BENCH"
+        const val ACTION_GPU_SHARE = "dev.burrow.action.GPU_SHARE"
         const val ACTION_INSTALL_TEST_IMAGE = "dev.burrow.action.INSTALL_TEST_IMAGE"
         /** Debug builds only: the intent's data is the picked image (zip artifact or .tar.zst). */
         const val ACTION_INSTALL_IMAGE_FILE = "dev.burrow.action.INSTALL_IMAGE_FILE"

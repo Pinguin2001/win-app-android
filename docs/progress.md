@@ -163,7 +163,7 @@ Owner's choices: **GPU now, M4 after**; **G1 first, then G2**.
 **Scope (SPEC §11 M5)**
 - [ ] ◐ Burrow Mesa build (Turnip KGSL + Zink): `rootfs/debian/build-mesa-deb.sh`, Debian's Mesa 26.2.8-2 with `-Dfreedreno-kmds=msm,kgsl` → `+burrow1`. It is in the arm64 full image (`rootfs.yml`, cached). **CI green:** `rootfs` [run 50071289052](https://github.com/Pinguin2001/win-app-android/actions/runs/50071289052): arm64 Mesa built natively (the build checks that Turnip has the KGSL backend). Image `rootfs-20261215-full-arm64.tar.zst`: 538 MB compressed, 974 packages, SHA-256 `44f9e6bc…279ad1`, no ELF below 16 KB alignment. Artifact `rootfs-full-arm64` until 2026-12-24. Locally (amd64): the six `.debs` install over Debian's with apt consistent, and llvmpipe and Zink (on lavapipe) render. Burrow's own apt repository is still to do.
 - [x] G1 for Adreno. **Tab S9 run 12 works** ([log](spikes/evidence/m5/tab-s9-run12.txt), [glmark2](spikes/evidence/m5/tab-s9-run12-glmark2.jpg)). `burrow-session: graphics G1: zink Vulkan 1.4(Turnip Adreno (TM) 740 (MESA_TURNIP))`, and Plasma came up on it: SessionReady at +8.8 s, including the one-time check (0.95 s) and a locale compile. `glmark2-es2-wayland` 800×600 runs on Zink/Turnip: **score 400**. Frame times are nearly flat across scenes (2.0–2.7 ms; terrain 7.1 ms), so a fixed per-frame cost (CPU readback through the shm WSI, the shm commit under proot) bounds it, not the GPU. This is the copy G2 removes. `vulkaninfo` lists only llvmpipe: Turnip's KGSL backend refuses instances that enable `VK_KHR_display`, and vulkaninfo enables every instance extension ([screenshot](spikes/evidence/m5/tab-s9-run12-vulkaninfo-khr-display.jpg)). Zink and ordinary Vulkan apps are not affected. Still to report: how the desktop feels, Firefox `about:support`, `vkcube`. The app asks for G1 when the probe finds Adreno with KGSL (`BackendSelector`, `GpuTier`, Home → Graphics; `GpuTierTest` 2, `BackendSelectorTest`). `session-start` checks Zink on Turnip (cached) and falls back to S with a reason. `ci/plasma-proot-sim.sh` asks for G1 and checks the fallback. Device check: run 12.
-- [ ] G2 per SPIKE-8 (host-allocated AHBs, KWin on the GPU, direct `setBuffer`).
+- [ ] ◐ G2 per SPIKE-8 (host-allocated AHBs, KWin on the GPU, direct `setBuffer`). Owner: **KWin's output first**. Step 2 spike (a host AHB rendered into by the guest): `burrow-bench ahb-share` + `burrow-gpu-probe` (`burrow-proto::hwbuffer` tests, `fdpass` tests). Desktop round trip works with llvmpipe (16/16 pattern, drawing reaches the host); Zink on lavapipe has no dmabuf import, so Turnip's answer needs the device: run 13 ([SPIKE-8](spikes/SPIKE-8-zero-copy-adreno.md)).
 - [ ] Tier microbenchmark and auto-selection.
 
 **Acceptance (SPEC §11)**
@@ -176,6 +176,12 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 
 ## Needs device check
 _(Manual steps for a human to run on hardware, with expected results.)_
+
+### M5 run 13: can Turnip render into a host buffer? (Tab S9; SPIKE-8 Stage B step 2)
+Needs the `rootfs-full-arm64` artifact of the `rootfs` run for this commit (adds `/usr/lib/burrow/burrow-gpu-probe`) and `build/apk/burrow-m5-run13-debug.apk`.
+1. Install both. No desktop session needed (stop it first if one runs).
+2. Home → **GPU buffer test**. It runs twice (Zink, then llvmpipe), a few seconds each.
+3. Share the Logs from `gpu share:` to the end. Key lines: `ahb-share: AHB …` (the buffer's layout), `burrow-gpu-probe: EGL … dma_buf_import …`, `imported …`, `pattern N of 16 match`, and the two JSON lines (`"ok":true` is the goal, for Zink above all). The same JSON is in `Android/data/dev.burrow.desktop/files/m5-gpu-share.jsonl`.
 
 ### M5 run 12: G1, the desktop on the Adreno GPU (Tab S9)
 **Result** (owner, 2026-12-18): **G1 works**: Zink on Turnip at session start, Plasma up, glmark2 score 400 on the Adreno 740. `vulkaninfo` only shows llvmpipe (Turnip/KGSL refuses `VK_KHR_display`, which vulkaninfo enables). [Log](spikes/evidence/m5/tab-s9-run12.txt).

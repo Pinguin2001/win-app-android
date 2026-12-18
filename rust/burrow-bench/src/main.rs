@@ -13,6 +13,7 @@
 mod ahb;
 #[path = "../../burrow-android/src/pixels.rs"]
 mod pixels;
+mod share;
 
 use std::fs::{self, File};
 use std::process::{Command, Stdio};
@@ -124,6 +125,16 @@ fn run(a: &Args) -> Result<(), String> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("ahb-share") {
+        match share::parse(std::env::args().skip(2)).and_then(|a| share::run(&a)) {
+            Ok(true) => return,
+            Ok(false) => std::process::exit(1),
+            Err(e) => {
+                eprintln!("burrow-bench ahb-share: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
     if std::env::args().nth(1).as_deref() == Some("ahb") {
         if let Err(e) = ahb::parse(std::env::args().skip(2)).and_then(|a| ahb::run(&a)) {
             eprintln!("burrow-bench ahb: {e}");

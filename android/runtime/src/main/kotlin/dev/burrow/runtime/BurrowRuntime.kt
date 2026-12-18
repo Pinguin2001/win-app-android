@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -200,6 +201,41 @@ class BurrowRuntime private constructor(private val app: Context) {
         val lines = r.output.lines().filter { it.startsWith("{") }
         app.getExternalFilesDir(null)?.let { File(it, "m2-ahb.jsonl").writeText(lines.joinToString("\n", postfix = "\n")) }
         (r.exitCode == 0 && lines.isNotEmpty()) to "${lines.size} results, exit ${r.exitCode}"
+    }
+
+    /**
+     * SPIKE-8 Stage B step 2 (M5): can the guest's GPU driver render into a host graphics
+     * buffer? The host half (`burrow-bench ahb-share`) allocates an `AHardwareBuffer`, writes a
+     * pattern and hands its dmabuf to `burrow-gpu-probe` in the guest over a socket in
+     * [RuntimePaths.run]; the probe imports it with EGL, checks the pattern and draws; the host
+     * checks the drawing. Once with Zink (Turnip over KGSL), once with llvmpipe.
+     */
+    fun runGpuShare() = launchJob("GPU buffer test") {
+        val rootfs = paths.currentRootfs() ?: error("no image installed")
+        if (!File(rootfs, GPU_PROBE.removePrefix("/")).exists()) {
+            logs.append(LogSource.RUNTIME, "the installed image ${_image.value} has no $GPU_PROBE: install a newer full image")
+            return@launchJob false to "no GPU probe in the image"
+        }
+        val strategy = selectStrategy()
+        paths.run.mkdirs()
+        val results = mutableListOf<String>()
+        var allOk = true
+        for (driver in listOf("zink", "llvmpipe")) {
+            val socket = File(paths.run, "burrow-ahb.sock")
+            val r = coroutineScope {
+                val host = async { proot.execNative(listOf(paths.bench.path, "ahb-share", "--socket", socket.path, "--size", "2800x1752", "--timeout", "60")) }
+                // The host binds the socket within milliseconds; the probe retries are not needed then.
+                delay(300)
+                logs.append(LogSource.RUNTIME, "gpu share: guest probe with GALLIUM_DRIVER=$driver")
+                proot.exec(listOf(GPU_PROBE, "/run/${socket.name}"), strategy, env = mapOf("GALLIUM_DRIVER" to driver), timeoutMillis = 90_000)
+                host.await()
+            }
+            val line = r.output.lines().firstOrNull { it.startsWith("{") }
+            if (line != null) results += line.replaceFirst("{", "{\"driver\":\"$driver\",")
+            allOk = allOk && r.exitCode == 0
+        }
+        app.getExternalFilesDir(null)?.let { File(it, "m5-gpu-share.jsonl").writeText(results.joinToString("\n", postfix = "\n")) }
+        allOk to "${results.size} results; zink and llvmpipe ${if (allOk) "both rendered into the host buffer" else "see Logs"}"
     }
 
     /** The host compositor's socket (M2): `/run/wayland-0` in the guest, where `/run` is [RuntimePaths.run]. */
@@ -403,6 +439,8 @@ class BurrowRuntime private constructor(private val app: Context) {
 
     companion object {
         const val WAYLAND_SOCKET = "wayland-0"
+        /** SPIKE-8 Stage B step 2, guest half (burrow-guest .deb). */
+        const val GPU_PROBE = "/usr/lib/burrow/burrow-gpu-probe"
         @Volatile private var instance: BurrowRuntime? = null
         fun get(context: Context): BurrowRuntime =
             instance ?: synchronized(this) { instance ?: BurrowRuntime(context.applicationContext).also { instance = it } }

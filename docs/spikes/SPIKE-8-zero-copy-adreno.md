@@ -3,6 +3,8 @@
 **Status:**
 - **Stage A and A.2 (overlay layers): GO on desktop.** The device run is pending (Tab S9 with Zink/Turnip at M5; Pixel 9 with llvmpipe at M3).
 - **Stage B: OPEN, M5.**
+  - Step 1 (Turnip over KGSL, KWin on Zink): **done** on the Tab S9 (run 12, ADR-0014).
+  - Step 2 (a host AHB imported and rendered into by the guest): desktop round trip **works** with llvmpipe; device run 13 pending. Details below.
 - Decision: [ADR-0005](../adr/0005-kwin-6.8-gl-without-render-node.md).
 
 ## Why this became urgent
@@ -51,6 +53,23 @@ Screenshots:
    - It was not seen with Debian's Plasma 6.7 under proot, nor natively.
    - The cause is not yet known. To investigate with the M1 proot work (`BURROW_SIGSYS_LOG` and a syscall trace of the looping tracee).
    - The harness now kills every process a run started, so one stuck run cannot skew the next.
+
+## Stage B step 2: a host buffer rendered into by the guest (M5)
+- **Host** (`burrow-bench ahb-share`):
+  - allocates an `AHardwareBuffer`: RGBA8, usage GPU colour output + sampled + composer overlay + rare CPU read/write. The CPU flags also keep Qualcomm's gralloc from choosing UBWC.
+  - writes a per-pixel pattern into it.
+  - gets the dmabuf fd: the NDK has no public `AHardwareBuffer_getNativeHandle`, so the host calls `AHardwareBuffer_sendHandleToUnixSocket` on a socketpair and takes the fds from its `SCM_RIGHTS` message. The flattened `GraphicBuffer` header and gralloc ints are logged for the layout.
+  - offers the buffer to the guest over a Unix socket in the app's run directory (`burrow-proto::hwbuffer`: size, stride, `AB24`, linear modifier, pattern seed).
+- **Guest** (`burrow-gpu-probe`, Rust, EGL/GLES via `dlopen`):
+  - EGL surfaceless.
+  - `eglCreateImageKHR(EGL_LINUX_DMA_BUF_EXT)` → texture → FBO.
+  - reads 16 pattern pixels through the GPU, clears to a known colour and finishes.
+- **Host check:** the host reads the colour back with the CPU.
+- **Desktop** (Debian testing container, Burrow's Mesa, a file standing in for the dmabuf):
+  - **llvmpipe: works.** Import 73 µs, 16 of 16 pattern pixels, the clear reaches the host's buffer, 65 ms round trip at 640×400.
+  - Zink on lavapipe offers no `EGL_EXT_image_dma_buf_import`: lavapipe lacks the external-memory extensions Zink needs. So only the device can show Turnip's answer.
+- **Device:** Home → *GPU buffer test* runs it with Zink (Turnip over KGSL), then llvmpipe, at 2800×1752. Results go to `m5-gpu-share.jsonl`.
+- If Zink imports and renders, Stage B step 3 (`burrow_hwbuffer_v1` + KWin) follows. If not, the log says which step failed (no dma_buf import, import failed, not renderable, wrong pattern = layout), and that decides the fallback (Vulkan-level import, a GBM shim, or KGSL-specific import).
 
 ## Stage B plan (M5)
 1. Build Turnip over KGSL. Confirm `vkcube` under proot on the Tab S9, then the Stage A patch with `GALLIUM_DRIVER=zink`. Record frame CPU against llvmpipe.
