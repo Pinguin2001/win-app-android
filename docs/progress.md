@@ -178,7 +178,7 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 _(Manual steps for a human to run on hardware, with expected results.)_
 
 ### M5 run 13: can Turnip render into a host buffer? (Tab S9; SPIKE-8 Stage B step 2)
-Needs the `rootfs-full-arm64` artifact of the `rootfs` run for this commit (adds `/usr/lib/burrow/burrow-gpu-probe`) and `build/apk/burrow-m5-run13-debug.apk`.
+Needs the `rootfs-full-arm64` artifact of `rootfs` [run 50256657794](https://github.com/Pinguin2001/win-app-android/actions/runs/50256657794) (adds `/usr/lib/burrow/burrow-gpu-probe`; tarball SHA-256 `6d0f8edf…2427da`, zip `a643a941…5ed485`, until 2026-12-25) and `build/apk/burrow-m5-run13-debug.apk`.
 1. Install both. No desktop session needed (stop it first if one runs).
 2. Home → **GPU buffer test**. It runs twice (Zink, then llvmpipe), a few seconds each.
 3. Share the Logs from `gpu share:` to the end. Key lines: `ahb-share: AHB …` (the buffer's layout), `burrow-gpu-probe: EGL … dma_buf_import …`, `imported …`, `pattern N of 16 match`, and the two JSON lines (`"ok":true` is the goal, for Zink above all). The same JSON is in `Android/data/dev.burrow.desktop/files/m5-gpu-share.jsonl`.
