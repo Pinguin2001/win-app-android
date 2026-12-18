@@ -1,0 +1,24 @@
+# Tab S9, run 12 (APK burrow-m5-run12, image dev-44f9e6bc277b with Burrow's Mesa), owner's log excerpt
+1797580737699 RUNTIME image rootfs-20261215-full-arm64.tar.zst: SHA-256 44f9e6bc277be568424c7f57ff32298d062850b0a1fc485f46bb47129e279ad1 matches its SHA256SUMS
+1797580746670 RUNTIME installed dev-44f9e6bc277b in 8970 ms: {"bytes":2214662360,...,"setidFiles":12,...}
+1797580842786 HOST compositor: 2800x1752 at scale 1.7083334, 120 Hz; touch: Tablet
+1797580842938 RUNTIME desktop: phantom-process limit off
+1797580842938 RUNTIME desktop: graphics G1 asked (automatic: Adreno through KGSL: Turnip + Zink (G1, ADR-0014); checked again at session start); the guest logs what it uses
+1797580843149 GUEST burrow-sigsys: set_robust_list in /usr/bin/eglinfo.aarch64-linux-gnu
+1797580844103 GUEST burrow-session: graphics G1: zink Vulkan 1.4(Turnip Adreno (TM) 740 (MESA_TURNIP))
+1797580846961 GUEST kwin_vulkan: Device llvmpipe (LLVM 22.1.8, 128 bits) misses required Vulkan extensions
+1797580847141 GUEST kwin_core: No udev monitor, GPU hotplug is disabled
+1797580851605 GUEST burrow-agent: session ready after 6202 ms
+1797580851625 RUNTIME desktop: SessionReady (plasmashell on the bus) at +8792 ms; agent start → ready 6202 ms
+1797580851629 RUNTIME desktop: 15 guest processes at SessionReady
+# The first G1 start includes the one-time check (eglinfo, 0.95 s) and a locale compile (~1 s).
+
+# Konsole (screenshots in this folder):
+# vulkaninfo --summary:
+#   WARNING: [../src/freedreno/vulkan/tu_knl_kgsl.cc:1793] Code 0 : I can't KHR_display (VK_ERROR_INITIALIZATION_FAILED)
+#   -> only llvmpipe listed. Turnip's KGSL backend refuses instances that enable VK_KHR_display,
+#      and vulkaninfo enables every instance extension. Zink and ordinary apps do not.
+# glmark2-es2-wayland (800x600 windowed):
+#   GL_RENDERER: zink Vulkan 1.4(Turnip Adreno (TM) 740 (MESA_TURNIP))
+#   GL_VERSION:  OpenGL ES 3.2 Mesa 26.2.8-2+burrow1
+#   glmark2 Score: 400   (most scenes 2.0–2.7 ms/frame, terrain 7.1 ms, refract 4.8 ms)

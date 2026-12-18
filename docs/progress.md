@@ -162,13 +162,13 @@ Owner's choices: **GPU now, M4 after**; **G1 first, then G2**.
 
 **Scope (SPEC §11 M5)**
 - [ ] ◐ Burrow Mesa build (Turnip KGSL + Zink): `rootfs/debian/build-mesa-deb.sh`, Debian's Mesa 26.2.8-2 with `-Dfreedreno-kmds=msm,kgsl` → `+burrow1`. It is in the arm64 full image (`rootfs.yml`, cached). **CI green:** `rootfs` [run 50071289052](https://github.com/Pinguin2001/win-app-android/actions/runs/50071289052): arm64 Mesa built natively (the build checks that Turnip has the KGSL backend). Image `rootfs-20261215-full-arm64.tar.zst`: 538 MB compressed, 974 packages, SHA-256 `44f9e6bc…279ad1`, no ELF below 16 KB alignment. Artifact `rootfs-full-arm64` until 2026-12-24. Locally (amd64): the six `.debs` install over Debian's with apt consistent, and llvmpipe and Zink (on lavapipe) render. Burrow's own apt repository is still to do.
-- [ ] ⧗ G1 for Adreno. The app asks for G1 when the probe finds Adreno with KGSL (`BackendSelector`, `GpuTier`, Home → Graphics; `GpuTierTest` 2, `BackendSelectorTest`). `session-start` checks Zink on Turnip (cached) and falls back to S with a reason. `ci/plasma-proot-sim.sh` asks for G1 and checks the fallback. Device check: run 12.
+- [x] G1 for Adreno. **Tab S9 run 12 works** ([log](spikes/evidence/m5/tab-s9-run12.txt), [glmark2](spikes/evidence/m5/tab-s9-run12-glmark2.jpg)). `burrow-session: graphics G1: zink Vulkan 1.4(Turnip Adreno (TM) 740 (MESA_TURNIP))`, and Plasma came up on it: SessionReady at +8.8 s, including the one-time check (0.95 s) and a locale compile. `glmark2-es2-wayland` 800×600 runs on Zink/Turnip: **score 400**. Frame times are nearly flat across scenes (2.0–2.7 ms; terrain 7.1 ms), so a fixed per-frame cost (CPU readback through the shm WSI, the shm commit under proot) bounds it, not the GPU. This is the copy G2 removes. `vulkaninfo` lists only llvmpipe: Turnip's KGSL backend refuses instances that enable `VK_KHR_display`, and vulkaninfo enables every instance extension ([screenshot](spikes/evidence/m5/tab-s9-run12-vulkaninfo-khr-display.jpg)). Zink and ordinary Vulkan apps are not affected. Still to report: how the desktop feels, Firefox `about:support`, `vkcube`. The app asks for G1 when the probe finds Adreno with KGSL (`BackendSelector`, `GpuTier`, Home → Graphics; `GpuTierTest` 2, `BackendSelectorTest`). `session-start` checks Zink on Turnip (cached) and falls back to S with a reason. `ci/plasma-proot-sim.sh` asks for G1 and checks the fallback. Device check: run 12.
 - [ ] G2 per SPIKE-8 (host-allocated AHBs, KWin on the GPU, direct `setBuffer`).
 - [ ] Tier microbenchmark and auto-selection.
 
 **Acceptance (SPEC §11)**
 - [ ] On the Tab S9, G2 meets the §7 G2 gate and the Tab S9 budget column.
-- [ ] `glmark2-es2-wayland` and `vkcube` run, with results recorded.
+- [ ] ◐ `glmark2-es2-wayland` and `vkcube` run, with results recorded. glmark2 on G1: 400 (Tab S9 run 12); vkcube and the G2 numbers to follow.
 - [ ] A 30-minute soak shows no corruption.
 
 ## M4–M11
@@ -178,6 +178,7 @@ See SPEC §11. Add each milestone's acceptance criteria here as checklist items 
 _(Manual steps for a human to run on hardware, with expected results.)_
 
 ### M5 run 12: G1, the desktop on the Adreno GPU (Tab S9)
+**Result** (owner, 2026-12-18): **G1 works**: Zink on Turnip at session start, Plasma up, glmark2 score 400 on the Adreno 740. `vulkaninfo` only shows llvmpipe (Turnip/KGSL refuses `VK_KHR_display`, which vulkaninfo enables). [Log](spikes/evidence/m5/tab-s9-run12.txt).
 Needs a new image: the `rootfs-full-arm64` artifact of `rootfs` [run 50071289052](https://github.com/Pinguin2001/win-app-android/actions/runs/50071289052) (Burrow's Mesa, mesa-utils, vulkan-tools, glmark2; zip SHA-256 `9d7e9020…2fb0c04`), installed with *Install image from file*, and `build/apk/burrow-m5-run12-debug.apk`.
 1. Report screen: expect `Graphics tier: G1 (Adreno through KGSL: …)`. Home → Graphics: leave it on *Automatic*.
 2. Start the desktop. In the Logs, find `desktop: graphics G1 asked` and the guest's line `burrow-session: graphics G1: zink Vulkan … (Turnip Adreno (TM) 740 …)`, or `graphics S (G1 not available: <reason>)`. Share the line either way.
